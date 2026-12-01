@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import {
-  Download,
+  Save,
   ZoomIn,
   ZoomOut,
   ChevronLeft,
@@ -37,6 +37,7 @@ import {
 interface PdfEditorWorkspaceProps {
   file: File;
   onResetFile: () => void;
+  onSaveComplete: (downloadUrl: string, editedCount: number) => void;
 }
 
 interface EditorSnapshot {
@@ -142,6 +143,7 @@ function cloneOverlaysMap(
 export default function PdfEditorWorkspace({
   file,
   onResetFile,
+  onSaveComplete,
 }: PdfEditorWorkspaceProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mainContainerRef = useRef<HTMLElement | null>(null);
@@ -435,29 +437,26 @@ export default function PdfEditorWorkspace({
     }
   };
 
-  const handleExport = async () => {
+const handleSavePdf = async () => {
     if (!originalBuffer) return;
     setIsExporting(true);
     try {
       const allEditedItems = Object.values(pagesOverlays).flat();
+      const totalChanges = allEditedItems.filter((i) => i.isEdited).length;
       const pdfBytes = await exportEditedPdf(
         originalBuffer,
         allEditedItems,
         pageRotations
       );
 
-      const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+      const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `edited_${file.name}`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+
+      // Kirim hasil ke halaman Download & kunci sesi editor
+      onSaveComplete(url, totalChanges);
     } catch (error) {
-      console.error('Gagal mengekspor PDF:', error);
-      alert('Terjadi kesalahan saat mengekspor PDF.');
+      console.error('Gagal menyimpan PDF:', error);
+      alert('Terjadi kesalahan saat menyimpan PDF.');
     } finally {
       setIsExporting(false);
     }
@@ -622,16 +621,16 @@ export default function PdfEditorWorkspace({
           </button>
 
           <button
-            onClick={handleExport}
+            onClick={handleSavePdf}
             disabled={isExporting}
-            className="flex items-center gap-2 px-4 py-2 bg-red-700 hover:bg-red-800 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-sm disabled:opacity-50 transition"
+            className="flex items-center gap-2 px-4 py-2 bg-red-700 hover:bg-red-800 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-sm disabled:opacity-50 transition cursor-pointer"
           >
             {isExporting ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <Download className="w-4 h-4" />
+              <Save className="w-4 h-4" />
             )}
-            Download PDF
+            Save PDF
           </button>
         </div>
       </header>
