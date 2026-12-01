@@ -9,7 +9,6 @@ export async function exportEditedPdf(
   const pdfDoc = await PDFDocument.load(originalArrayBuffer);
   const pages = pdfDoc.getPages();
 
-  // Terapkan rotasi halaman jika user memutar halaman tertentu
   Object.entries(pageRotations).forEach(([pageNumStr, offsetDeg]) => {
     const pageIndex = Number(pageNumStr) - 1;
     const page = pages[pageIndex];
@@ -42,17 +41,25 @@ export async function exportEditedPdf(
     const page = pages[item.pageIndex];
     if (!page) continue;
 
+    const fullText = item.segments.map((s) => s.text).join('');
+    // Jika ini adalah kotak teks tambahan yang dibiarkan kosong, abaikan saat export
+    if (item.isAdded && fullText.trim() === '') continue;
+
     const { x, y, width, height } = item.pdfRect;
     const { r, g, b } = item.backgroundColor;
 
-    page.drawRectangle({
-      x: x - 1,
-      y: y - height * 0.25,
-      width: width + 3,
-      height: height * 1.25,
-      color: rgb(r, g, b),
-    });
+    // 1. Tutup teks lama HANYA jika ini teks bawaan PDF (bukan Add Text baru)
+    if (!item.isAdded) {
+      page.drawRectangle({
+        x: x - 1,
+        y: y - height * 0.25,
+        width: width + 3,
+        height: height * 1.25,
+        color: rgb(r, g, b),
+      });
+    }
 
+    // 2. Gambar tiap segmen secara berurutan dari kiri ke kanan
     let currentX = x;
 
     for (const seg of item.segments) {
