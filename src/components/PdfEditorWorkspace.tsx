@@ -1097,7 +1097,7 @@ export default function PdfEditorWorkspace({
         onClick={(e) => e.stopPropagation()}
         className="bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-center gap-2.5 z-20 min-h-[46px]"
       >
-        {/* Tombol Mode: + Add Text */}
+        {/* Tombol Mode: + Text */}
         <button
           type="button"
           onClick={() => {
@@ -1108,12 +1108,12 @@ export default function PdfEditorWorkspace({
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
             isAddTextMode
               ? 'bg-red-700 text-white border-red-700 shadow-xs'
-              : 'bg-red-50 text-red-800 border-red-200 hover:bg-red-100'
+              : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200'
           }`}
-          title="Klik lalu klik di mana saja pada dokumen untuk menambah teks baru"
+          title="Klik lalu ketuk di mana saja pada dokumen untuk menambah teks baru"
         >
           <Type className="w-3.5 h-3.5" />
-          {isAddTextMode ? 'Klik Area PDF...' : '+ Add Text'}
+          {isAddTextMode ? 'Batal' : '+ Text'}
         </button>
 
         {/* Tombol Mode: Draw (Coret-coret / Stabilo) */}
@@ -1411,12 +1411,11 @@ export default function PdfEditorWorkspace({
           </>
         ) : isAddTextMode ? (
           <span className="text-xs font-medium text-red-800">
-            Klik di area mana pun pada halaman PDF untuk menyisipkan teks baru. Tekan{' '}
-            <strong>Esc</strong> untuk batal.
+            Ketuk di area mana pun pada halaman PDF untuk menyisipkan teks baru.
           </span>
         ) : (
           <span className="text-xs text-red-900">
-            Klik teks untuk mengedit, atau gunakan <strong>+ Add Text</strong> &{' '}
+            Ketuk teks untuk mengedit, atau gunakan <strong>+ Text</strong> &{' '}
             <strong>Draw</strong> (Pen / Stabilo Highlight).
           </span>
         )}
