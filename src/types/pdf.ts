@@ -26,7 +26,15 @@ export interface TextItemOverlay {
     width: number;
     height: number;
   };
+  // Koordinat teks aktif saat ini (berubah jika digeser/drag)
   pdfRect: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+  // Koordinat asli teks bawaan PDF untuk area whiteout penutup
+  originalPdfRect: {
     x: number;
     y: number;
     width: number;
@@ -39,5 +47,5 @@ export interface TextItemOverlay {
   backgroundColor: RgbColor;
   textColor: RgbColor;
   isEdited: boolean;
-  isAdded?: boolean; 
+  isAdded?: boolean;
 }

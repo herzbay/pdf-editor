@@ -143,6 +143,12 @@ export async function renderPageAndExtractText(
         width: pdfWidth,
         height: pdfHeight,
       },
+      originalPdfRect: {
+        x: pdfX,
+        y: pdfY,
+        width: pdfWidth,
+        height: pdfHeight,
+      },
       fontSize: pdfHeight,
       fontFamily,
       isBold,

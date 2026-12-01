@@ -141,6 +141,7 @@ function cloneOverlaysMap(
       ...item,
       screenRect: { ...item.screenRect },
       pdfRect: { ...item.pdfRect },
+      originalPdfRect: { ...item.originalPdfRect },
       segments: item.segments.map((seg) => ({
         ...seg,
         textColor: { ...seg.textColor },
@@ -182,7 +183,7 @@ export default function PdfEditorWorkspace({
     end: 0,
   });
 
-  // Dragging state untuk memindahkan posisi kotak Add Text
+  // Dragging state untuk memindahkan posisi kotak teks (default maupun Add Text)
   const [draggingState, setDraggingState] = useState<{
     itemId: string;
     startMouseX: number;
@@ -250,20 +251,35 @@ export default function PdfEditorWorkspace({
               return { ...prev, [currentPage]: extracted };
             }
 
-            // Pertahankan perubahan teks bawaan saat zoom/rotate berubah
+            // Pertahankan perubahan teks bawaan (isi, gaya, maupun posisi baru jika digeser)
             const merged = extracted.map((newItem) => {
               const oldItem = existing.find((o) => o.id === newItem.id);
               if (oldItem && oldItem.isEdited) {
+                const bottomLeft = viewport.convertToViewportPoint(
+                  oldItem.pdfRect.x,
+                  oldItem.pdfRect.y - oldItem.pdfRect.height * 0.22
+                );
+                const topRight = viewport.convertToViewportPoint(
+                  oldItem.pdfRect.x + oldItem.pdfRect.width,
+                  oldItem.pdfRect.y + oldItem.pdfRect.height * 0.95
+                );
                 return {
                   ...newItem,
                   segments: oldItem.segments,
+                  pdfRect: oldItem.pdfRect,
+                  screenRect: {
+                    x: Math.min(bottomLeft[0], topRight[0]),
+                    y: Math.min(bottomLeft[1], topRight[1]),
+                    width: Math.max(Math.abs(topRight[0] - bottomLeft[0]), 10),
+                    height: Math.max(Math.abs(topRight[1] - bottomLeft[1]), 10),
+                  },
                   isEdited: true,
                 };
               }
               return newItem;
             });
 
-            // Pertahankan kotak Add Text milik user & hitung ulang posisi layarnya sesuai zoom baru
+            // Pertahankan kotak Add Text milik user
             const addedItems = existing
               .filter((o) => o.isAdded)
               .map((added) => {
@@ -363,7 +379,7 @@ export default function PdfEditorWorkspace({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeItemId, isAddTextMode, handleUndo, handleRedo]);
 
-  // Handler mouse move & mouse up untuk menggeser (drag) kotak Add Text
+  // Handler mouse move & mouse up untuk menggeser (drag) teks bawaan maupun Add Text
   useEffect(() => {
     if (!draggingState || !pdfDoc) return;
 
@@ -379,6 +395,7 @@ export default function PdfEditorWorkspace({
           item.id === draggingState.itemId
             ? {
                 ...item,
+                isEdited: true,
                 screenRect: {
                   ...item.screenRect,
                   x: newScreenX,
@@ -404,7 +421,6 @@ export default function PdfEditorWorkspace({
         ...prev,
         [currentPage]: prev[currentPage].map((item) => {
           if (item.id !== draggingState.itemId) return item;
-          // Konversi posisi layar baru ke koordinat baseline PDF
           const baselineScreenY = finalScreenY + item.screenRect.height * 0.8;
           const [pdfX, pdfY] = viewport.convertToPdfPoint(
             finalScreenX,
@@ -412,6 +428,7 @@ export default function PdfEditorWorkspace({
           );
           return {
             ...item,
+            isEdited: true,
             pdfRect: {
               ...item.pdfRect,
               x: pdfX,
@@ -432,7 +449,7 @@ export default function PdfEditorWorkspace({
     };
   }, [draggingState, pdfDoc, currentPage, scale, currentRotation]);
 
-  // Tambah kotak teks baru di posisi klik mana pun (termasuk sebaris dengan teks yang ada)
+  // Tambah kotak teks baru di posisi klik mana pun
   const handleAddTextAtPosition = async (
     clientX: number,
     clientY: number,
@@ -448,7 +465,6 @@ export default function PdfEditorWorkspace({
     const totalRotation = (page.rotate + currentRotation) % 360;
     const viewport = page.getViewport({ scale, rotation: totalRotation });
 
-    // Jika user mengklik tepat di samping baris yang ada, sejajarkan baseline-nya otomatis!
     const existingItems = pagesOverlays[currentPage] || [];
     const nearbySameLineItem = existingItems.find(
       (item) =>
@@ -504,6 +520,12 @@ export default function PdfEditorWorkspace({
         width: 60,
         height: defaultFontSize,
       },
+      originalPdfRect: {
+        x: pdfX,
+        y: pdfY,
+        width: 60,
+        height: defaultFontSize,
+      },
       fontSize: defaultFontSize,
       fontFamily: defaultFontFamily,
       isBold: false,
@@ -521,18 +543,35 @@ export default function PdfEditorWorkspace({
 
     setIsAddTextMode(false);
     setActiveItemId(newId);
-    // Langsung blok seluruh "Teks baru" agar user bisa langsung mengetik penggantinya
     pendingSelectionRef.current = { start: 0, end: initialText.length };
     setSelectionRange({ start: 0, end: initialText.length });
   };
 
-  const handleDeleteAddedItem = (id: string) => {
+  // Hapus item (untuk Add Text dihapus dari daftar; untuk teks bawaan dikosongkan agar ditutup whiteout)
+  const handleDeleteItem = (targetItem: TextItemOverlay) => {
     pushHistory();
-    setPagesOverlays((prev) => ({
-      ...prev,
-      [currentPage]: (prev[currentPage] || []).filter((item) => item.id !== id),
-    }));
-    if (activeItemId === id) {
+    if (targetItem.isAdded) {
+      setPagesOverlays((prev) => ({
+        ...prev,
+        [currentPage]: (prev[currentPage] || []).filter(
+          (item) => item.id !== targetItem.id
+        ),
+      }));
+    } else {
+      setPagesOverlays((prev) => ({
+        ...prev,
+        [currentPage]: (prev[currentPage] || []).map((item) =>
+          item.id === targetItem.id
+            ? {
+                ...item,
+                segments: [{ ...item.segments[0], text: '' }],
+                isEdited: true,
+              }
+            : item
+        ),
+      }));
+    }
+    if (activeItemId === targetItem.id) {
       setActiveItemId(null);
     }
   };
@@ -856,7 +895,6 @@ export default function PdfEditorWorkspace({
         onClick={(e) => e.stopPropagation()}
         className="bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-center gap-3 z-20 min-h-[46px]"
       >
-        {/* Tombol Utama: Add Text di mana saja */}
         <button
           type="button"
           onClick={() => {
@@ -882,7 +920,7 @@ export default function PdfEditorWorkspace({
               {hasTextSelection ? 'Target: Teks Diblok' : 'Target: Seluruh Baris'}
             </span>
 
-            {/* Pilihan Jenis Font Interaktif (Sama seperti Bold/Italic agar bisa langsung diklik) */}
+            {/* Pilihan Jenis Font */}
             <div
               className="flex items-center bg-slate-100 border border-slate-300 rounded-md p-0.5"
               role="group"
@@ -1008,21 +1046,17 @@ export default function PdfEditorWorkspace({
               })}
             </div>
 
-            {/* Tombol Hapus khusus untuk teks tambahan (Add Text) */}
-            {activeItem.isAdded && (
-              <>
-                <div className="h-4 w-[1px] bg-slate-300" />
-                <button
-                  type="button"
-                  onClick={() => handleDeleteAddedItem(activeItem.id)}
-                  className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
-                  title="Hapus teks tambahan ini"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Hapus
-                </button>
-              </>
-            )}
+            {/* Tombol Hapus tersedia untuk SEMUA teks (Teks Bawaan maupun Add Text) */}
+            <div className="h-4 w-[1px] bg-slate-300" />
+            <button
+              type="button"
+              onClick={() => handleDeleteItem(activeItem)}
+              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
+              title="Hapus teks ini dari dokumen"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Hapus
+            </button>
           </>
         ) : isAddTextMode ? (
           <span className="text-xs font-medium text-red-800">
@@ -1030,7 +1064,7 @@ export default function PdfEditorWorkspace({
           </span>
         ) : (
           <span className="text-xs text-red-900">
-            Klik teks untuk mengedit, atau klik <strong>+ Add Text</strong> untuk menambah teks baru di mana saja.
+            Klik teks untuk mengedit, menggeser, atau menghapusnya, atau klik <strong>+ Add Text</strong> untuk menambah teks baru.
           </span>
         )}
       </div>
@@ -1067,11 +1101,59 @@ export default function PdfEditorWorkspace({
 
           {/* Layer 2: Overlay Kotak Teks Interaktif */}
           <div className="absolute inset-0">
+            {/* Layer 2A: Whiteout penutup di posisi ASLI untuk teks bawaan yang sudah digeser/dihapus */}
             {currentOverlays.map((item) => {
-              const isSelected = activeItemId === item.id;
+              if (item.isAdded || !item.isEdited) return null;
+              const isMoved =
+                Math.abs(item.pdfRect.x - item.originalPdfRect.x) > 0.5 ||
+                Math.abs(item.pdfRect.y - item.originalPdfRect.y) > 0.5;
+              const isDeleted = item.segments.every((s) => s.text.trim() === '');
+
+              if (!isMoved && !isDeleted) return null;
+
               const bgRgb = `rgb(${Math.round(item.backgroundColor.r * 255)}, ${Math.round(
                 item.backgroundColor.g * 255
               )}, ${Math.round(item.backgroundColor.b * 255)})`;
+
+              // Hitung posisi layar kotak penutup asal berdasarkan selisih pergeseran
+              const dxScreen = (item.pdfRect.x - item.originalPdfRect.x) * scale;
+              const dyScreen = -(item.pdfRect.y - item.originalPdfRect.y) * scale;
+
+              return (
+                <div
+                  key={`whiteout-${item.id}`}
+                  style={{
+                    position: 'absolute',
+                    left: `${item.screenRect.x - dxScreen}px`,
+                    top: `${item.screenRect.y - dyScreen}px`,
+                    width: `${item.screenRect.width + 4}px`,
+                    height: `${item.screenRect.height}px`,
+                    backgroundColor: bgRgb,
+                  }}
+                  className="pointer-events-none"
+                />
+              );
+            })}
+
+            {/* Layer 2B: Kotak Teks Aktif (Bawaan & Add Text) */}
+            {currentOverlays.map((item) => {
+              const isSelected = activeItemId === item.id;
+              const isDeleted =
+                !item.isAdded &&
+                item.isEdited &&
+                item.segments.every((s) => s.text === '');
+
+              // Jika teks bawaan sudah dihapus dan tidak sedang dipilih, sembunyikan kotaknya
+              if (isDeleted && !isSelected) return null;
+
+              const bgRgb = `rgb(${Math.round(item.backgroundColor.r * 255)}, ${Math.round(
+                item.backgroundColor.g * 255
+              )}, ${Math.round(item.backgroundColor.b * 255)})`;
+
+              const isMoved =
+                !item.isAdded &&
+                (Math.abs(item.pdfRect.x - item.originalPdfRect.x) > 0.5 ||
+                  Math.abs(item.pdfRect.y - item.originalPdfRect.y) > 0.5);
 
               const renderSegments = () =>
                 item.segments.map((seg, idx) => {
@@ -1097,7 +1179,7 @@ export default function PdfEditorWorkspace({
                   );
                 });
 
-                return (
+              return (
                 <div
                   key={item.id}
                   onClick={(e) => {
@@ -1123,23 +1205,24 @@ export default function PdfEditorWorkspace({
                     top: `${item.screenRect.y}px`,
                     minWidth: `${item.screenRect.width + 4}px`,
                     height: `${item.screenRect.height}px`,
-                    backgroundColor: item.isAdded
-                      ? 'transparent'
-                      : item.isEdited || isSelected
-                      ? bgRgb
-                      : 'transparent',
+                    backgroundColor:
+                      item.isAdded || isMoved
+                        ? 'transparent'
+                        : item.isEdited || isSelected
+                        ? bgRgb
+                        : 'transparent',
                   }}
                   className={`group flex items-center transition-colors ${
                     isAddTextMode ? 'cursor-crosshair' : 'cursor-text'
                   } ${
                     isSelected
-                      ? 'ring-2 ring-red-700 z-20 pr-1 bg-white/85'
+                      ? 'ring-2 ring-red-700 z-20 pr-1 bg-white/90'
                       : item.isEdited
                       ? 'ring-1 ring-red-300 z-10'
                       : 'hover:ring-1 hover:ring-red-500 hover:bg-red-500/10'
                   }`}
                 >
-                  {/* 1. Konten Teks (Selalu rata kiri di posisi X eksak) */}
+                  {/* 1. Konten Teks (Selalu rata kiri di koordinat X eksak) */}
                   {isSelected ? (
                     <div
                       ref={editableRef}
@@ -1171,8 +1254,8 @@ export default function PdfEditorWorkspace({
                     )
                   )}
 
-                  {/* 2. Handle geser posisi (drag) dipindah ke SEBELAH KANAN */}
-                  {item.isAdded && isSelected && (
+                  {/* 2. Handle geser posisi (drag) di SEBELAH KANAN untuk SEMUA teks */}
+                  {isSelected && (
                     <span
                       onMouseDown={(e) => {
                         e.stopPropagation();
