@@ -25,11 +25,16 @@ import {
   PenTool,
   Highlighter,
   Eraser,
+  ImagePlus,
+  Crop,
+  Check,
+  X,
 } from 'lucide-react';
 import {
   DetectedFontFamily,
   DrawStroke,
   DrawToolType,
+  ImageOverlay,
   RgbColor,
   TextItemOverlay,
   TextSegment,
@@ -41,6 +46,11 @@ import {
   getStyleAtSelection,
   updateSegmentsText,
 } from '@/lib/segmentUtils';
+import {
+  CropRatioBox,
+  cropPngDataUrl,
+  normalizeImageFileToPng,
+} from '@/lib/imageUtils';
 
 interface PdfEditorWorkspaceProps {
   file: File;
@@ -52,6 +62,7 @@ interface EditorSnapshot {
   pagesOverlays: Record<number, TextItemOverlay[]>;
   pageRotations: Record<number, number>;
   pageDrawings: Record<number, DrawStroke[]>;
+  pageImages: Record<number, ImageOverlay[]>;
 }
 
 const FONT_OPTIONS: { id: DetectedFontFamily; label: string; title: string }[] = [
@@ -200,6 +211,20 @@ function cloneDrawingsMap(
   return cloned;
 }
 
+function cloneImagesMap(
+  map: Record<number, ImageOverlay[]>
+): Record<number, ImageOverlay[]> {
+  const cloned: Record<number, ImageOverlay[]> = {};
+  for (const [pageKey, imgs] of Object.entries(map)) {
+    cloned[Number(pageKey)] = imgs.map((img) => ({
+      ...img,
+      screenRect: { ...img.screenRect },
+      pdfRect: { ...img.pdfRect },
+    }));
+  }
+  return cloned;
+}
+
 export default function PdfEditorWorkspace({
   file,
   onResetFile,
@@ -209,6 +234,7 @@ export default function PdfEditorWorkspace({
   const overlayContainerRef = useRef<HTMLDivElement | null>(null);
   const mainContainerRef = useRef<HTMLElement | null>(null);
   const editableRef = useRef<HTMLDivElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
   const pendingSelectionRef = useRef<{ start: number; end: number } | null>(null);
 
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
@@ -222,12 +248,14 @@ export default function PdfEditorWorkspace({
   const [pagesOverlays, setPagesOverlays] = useState<Record<number, TextItemOverlay[]>>({});
   const [pageRotations, setPageRotations] = useState<Record<number, number>>({});
   const [pageDrawings, setPageDrawings] = useState<Record<number, DrawStroke[]>>({});
+  const [pageImages, setPageImages] = useState<Record<number, ImageOverlay[]>>({});
 
   // Undo & Redo History Stacks
   const [pastHistory, setPastHistory] = useState<EditorSnapshot[]>([]);
   const [futureHistory, setFutureHistory] = useState<EditorSnapshot[]>([]);
 
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
+  const [activeImageId, setActiveImageId] = useState<string | null>(null);
   const [isAddTextMode, setIsAddTextMode] = useState<boolean>(false);
 
   // State Mode Draw (Pen vs Highlight Stabilo)
@@ -244,6 +272,27 @@ export default function PdfEditorWorkspace({
   const [penThickness, setPenThickness] = useState<number>(3);
   const [highlightThickness, setHighlightThickness] = useState<number>(14);
   const [currentStroke, setCurrentStroke] = useState<DrawStroke | null>(null);
+
+  // State Drag & Resize Gambar
+  const [imageTransformState, setImageTransformState] = useState<{
+    imageId: string;
+    mode: 'drag' | 'resize';
+    startX: number;
+    startY: number;
+    origScreenX: number;
+    origScreenY: number;
+    origScreenW: number;
+    origScreenH: number;
+  } | null>(null);
+
+  // State Modal Crop Gambar
+  const [croppingImage, setCroppingImage] = useState<ImageOverlay | null>(null);
+  const [cropBox, setCropBox] = useState<CropRatioBox>({
+    x: 0.05,
+    y: 0.05,
+    width: 0.9,
+    height: 0.9,
+  });
 
   const [selectionRange, setSelectionRange] = useState<{ start: number; end: number }>({
     start: 0,
@@ -282,6 +331,7 @@ export default function PdfEditorWorkspace({
         setFutureHistory([]);
         setPageRotations({});
         setPageDrawings({});
+        setPageImages({});
       }
     }
     initPdf();
@@ -313,6 +363,33 @@ export default function PdfEditorWorkspace({
 
         if (!isCancelled) {
           setActiveViewport(viewport);
+
+          // Sinkronkan ukuran layar gambar jika scale/rotasi berubah
+          setPageImages((prev) => {
+            const imgs = prev[currentPage];
+            if (!imgs || imgs.length === 0) return prev;
+            const updatedImgs = imgs.map((img) => {
+              const bottomLeft = viewport.convertToViewportPoint(
+                img.pdfRect.x,
+                img.pdfRect.y
+              );
+              const topRight = viewport.convertToViewportPoint(
+                img.pdfRect.x + img.pdfRect.width,
+                img.pdfRect.y + img.pdfRect.height
+              );
+              return {
+                ...img,
+                screenRect: {
+                  x: Math.min(bottomLeft[0], topRight[0]),
+                  y: Math.min(bottomLeft[1], topRight[1]),
+                  width: Math.max(Math.abs(topRight[0] - bottomLeft[0]), 24),
+                  height: Math.max(Math.abs(topRight[1] - bottomLeft[1]), 24),
+                },
+              };
+            });
+            return { ...prev, [currentPage]: updatedImgs };
+          });
+
           setPagesOverlays((prev) => {
             const existing = prev[currentPage];
             if (!existing) {
@@ -391,10 +468,11 @@ export default function PdfEditorWorkspace({
         pagesOverlays: cloneOverlaysMap(pagesOverlays),
         pageRotations: { ...pageRotations },
         pageDrawings: cloneDrawingsMap(pageDrawings),
+        pageImages: cloneImagesMap(pageImages),
       },
     ]);
     setFutureHistory([]);
-  }, [pagesOverlays, pageRotations, pageDrawings]);
+  }, [pagesOverlays, pageRotations, pageDrawings, pageImages]);
 
   const handleUndo = useCallback(() => {
     if (pastHistory.length === 0) return;
@@ -403,6 +481,7 @@ export default function PdfEditorWorkspace({
       pagesOverlays: cloneOverlaysMap(pagesOverlays),
       pageRotations: { ...pageRotations },
       pageDrawings: cloneDrawingsMap(pageDrawings),
+      pageImages: cloneImagesMap(pageImages),
     };
 
     setPastHistory((prev) => prev.slice(0, -1));
@@ -410,8 +489,10 @@ export default function PdfEditorWorkspace({
     setPagesOverlays(previous.pagesOverlays);
     setPageRotations(previous.pageRotations);
     setPageDrawings(previous.pageDrawings);
+    setPageImages(previous.pageImages);
     setActiveItemId(null);
-  }, [pastHistory, pagesOverlays, pageRotations, pageDrawings]);
+    setActiveImageId(null);
+  }, [pastHistory, pagesOverlays, pageRotations, pageDrawings, pageImages]);
 
   const handleRedo = useCallback(() => {
     if (futureHistory.length === 0) return;
@@ -420,6 +501,7 @@ export default function PdfEditorWorkspace({
       pagesOverlays: cloneOverlaysMap(pagesOverlays),
       pageRotations: { ...pageRotations },
       pageDrawings: cloneDrawingsMap(pageDrawings),
+      pageImages: cloneImagesMap(pageImages),
     };
 
     setFutureHistory((prev) => prev.slice(1));
@@ -427,17 +509,24 @@ export default function PdfEditorWorkspace({
     setPagesOverlays(next.pagesOverlays);
     setPageRotations(next.pageRotations);
     setPageDrawings(next.pageDrawings);
+    setPageImages(next.pageImages);
     setActiveItemId(null);
-  }, [futureHistory, pagesOverlays, pageRotations, pageDrawings]);
+    setActiveImageId(null);
+  }, [futureHistory, pagesOverlays, pageRotations, pageDrawings, pageImages]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (croppingImage) {
+          setCroppingImage(null);
+          return;
+        }
         if (isAddTextMode) setIsAddTextMode(false);
         if (isDrawMode) setIsDrawMode(false);
+        setActiveImageId(null);
         return;
       }
-      if (activeItemId) return;
+      if (activeItemId || croppingImage) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -449,7 +538,197 @@ export default function PdfEditorWorkspace({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeItemId, isAddTextMode, isDrawMode, handleUndo, handleRedo]);
+  }, [activeItemId, isAddTextMode, isDrawMode, croppingImage, handleUndo, handleRedo]);
+
+  // --- LOGIKA IMAGE: TAMBAH, GESER (DRAG), UBAH UKURAN (RESIZE), CROP & HAPUS ---
+  const handleImageFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFile = e.target.files?.[0];
+    e.target.value = '';
+    if (!selectedFile || !activeViewport) return;
+
+    try {
+      const { dataUrl, width, height } = await normalizeImageFileToPng(selectedFile);
+      const maxPdfWidth = 170;
+      const ratio = height / width;
+      const pdfWidth = Math.min(width, maxPdfWidth);
+      const pdfHeight = pdfWidth * ratio;
+
+      const screenWidth = pdfWidth * scale;
+      const screenHeight = pdfHeight * scale;
+      const screenX = Math.max(24, (activeViewport.width - screenWidth) / 2);
+      const screenY = Math.max(24, (activeViewport.height - screenHeight) / 3);
+
+      const [pdfX, pdfY] = activeViewport.convertToPdfPoint(
+        screenX,
+        screenY + screenHeight
+      );
+
+      pushHistory();
+      const newImageId = `img-${currentPage}-${Date.now()}`;
+      const newImage: ImageOverlay = {
+        id: newImageId,
+        pageIndex: currentPage - 1,
+        dataUrl,
+        originalDataUrl: dataUrl,
+        screenRect: {
+          x: screenX,
+          y: screenY,
+          width: screenWidth,
+          height: screenHeight,
+        },
+        pdfRect: {
+          x: pdfX,
+          y: pdfY,
+          width: pdfWidth,
+          height: pdfHeight,
+        },
+      };
+
+      setPageImages((prev) => ({
+        ...prev,
+        [currentPage]: [...(prev[currentPage] || []), newImage],
+      }));
+      setIsAddTextMode(false);
+      setIsDrawMode(false);
+      setActiveItemId(null);
+      setActiveImageId(newImageId);
+    } catch (err) {
+      console.error('Gagal memuat gambar:', err);
+      alert('Gagal memuat file gambar. Pastikan format berupa PNG, JPG, atau WebP.');
+    }
+  };
+
+  useEffect(() => {
+    if (!imageTransformState || !activeViewport) return;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const dx = e.clientX - imageTransformState.startX;
+      const dy = e.clientY - imageTransformState.startY;
+
+      setPageImages((prev) => ({
+        ...prev,
+        [currentPage]: (prev[currentPage] || []).map((img) => {
+          if (img.id !== imageTransformState.imageId) return img;
+
+          if (imageTransformState.mode === 'drag') {
+            return {
+              ...img,
+              screenRect: {
+                ...img.screenRect,
+                x: Math.max(0, imageTransformState.origScreenX + dx),
+                y: Math.max(0, imageTransformState.origScreenY + dy),
+              },
+            };
+          } else {
+            const aspect =
+              imageTransformState.origScreenH / imageTransformState.origScreenW;
+            const newW = Math.max(28, imageTransformState.origScreenW + dx);
+            const newH = Math.max(28 * aspect, newW * aspect);
+            return {
+              ...img,
+              screenRect: {
+                ...img.screenRect,
+                width: newW,
+                height: newH,
+              },
+            };
+          }
+        }),
+      }));
+    };
+
+    const handlePointerUp = () => {
+      setPageImages((prev) => ({
+        ...prev,
+        [currentPage]: (prev[currentPage] || []).map((img) => {
+          if (img.id !== imageTransformState.imageId) return img;
+          const [pdfX, pdfY] = activeViewport.convertToPdfPoint(
+            img.screenRect.x,
+            img.screenRect.y + img.screenRect.height
+          );
+          return {
+            ...img,
+            pdfRect: {
+              x: pdfX,
+              y: pdfY,
+              width: img.screenRect.width / scale,
+              height: img.screenRect.height / scale,
+            },
+          };
+        }),
+      }));
+      setImageTransformState(null);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+    };
+  }, [imageTransformState, activeViewport, currentPage, scale]);
+
+  const handleOpenCropModal = (img: ImageOverlay) => {
+    setCroppingImage(img);
+    setCropBox({ x: 0.05, y: 0.05, width: 0.9, height: 0.9 });
+  };
+
+  const handleConfirmCrop = async () => {
+    if (!croppingImage || !activeViewport) return;
+    try {
+      const { dataUrl, width, height } = await cropPngDataUrl(
+        croppingImage.originalDataUrl,
+        cropBox
+      );
+      pushHistory();
+
+      const newAspect = height / width;
+      const newScreenW = croppingImage.screenRect.width;
+      const newScreenH = newScreenW * newAspect;
+      const [pdfX, pdfY] = activeViewport.convertToPdfPoint(
+        croppingImage.screenRect.x,
+        croppingImage.screenRect.y + newScreenH
+      );
+
+      setPageImages((prev) => ({
+        ...prev,
+        [currentPage]: (prev[currentPage] || []).map((img) =>
+          img.id === croppingImage.id
+            ? {
+                ...img,
+                dataUrl,
+                screenRect: {
+                  ...img.screenRect,
+                  width: newScreenW,
+                  height: newScreenH,
+                },
+                pdfRect: {
+                  x: pdfX,
+                  y: pdfY,
+                  width: newScreenW / scale,
+                  height: newScreenH / scale,
+                },
+              }
+            : img
+        ),
+      }));
+      setCroppingImage(null);
+    } catch (err) {
+      console.error('Gagal memotong gambar:', err);
+      alert('Terjadi kesalahan saat memotong gambar.');
+    }
+  };
+
+  const handleDeleteImage = (imageId: string) => {
+    pushHistory();
+    setPageImages((prev) => ({
+      ...prev,
+      [currentPage]: (prev[currentPage] || []).filter((img) => img.id !== imageId),
+    }));
+    if (activeImageId === imageId) {
+      setActiveImageId(null);
+    }
+  };
 
   // --- LOGIKA DRAW: PEN & HIGHLIGHT STABILO ---
   const getPdfPointFromPointer = (clientX: number, clientY: number) => {
@@ -732,6 +1011,7 @@ export default function PdfEditorWorkspace({
   const handleRotatePage = () => {
     pushHistory();
     setActiveItemId(null);
+    setActiveImageId(null);
     setPageRotations((prev) => ({
       ...prev,
       [currentPage]: ((prev[currentPage] || 0) + 90) % 360,
@@ -745,6 +1025,7 @@ export default function PdfEditorWorkspace({
       setCurrentPage(clamped);
       setPageInput(String(clamped));
       setActiveItemId(null);
+      setActiveImageId(null);
     } else {
       setPageInput(String(currentPage));
     }
@@ -752,7 +1033,9 @@ export default function PdfEditorWorkspace({
 
   const currentOverlays = pagesOverlays[currentPage] || [];
   const currentDrawings = pageDrawings[currentPage] || [];
+  const currentImages = pageImages[currentPage] || [];
   const activeItem = currentOverlays.find((item) => item.id === activeItemId) || null;
+  const activeImage = currentImages.find((img) => img.id === activeImageId) || null;
 
   useEffect(() => {
     if (activeItemId && editableRef.current) {
@@ -824,8 +1107,10 @@ export default function PdfEditorWorkspace({
   const handleResetAll = () => {
     pushHistory();
     setActiveItemId(null);
+    setActiveImageId(null);
     setPageRotations({});
     setPageDrawings({});
+    setPageImages({});
     if (pdfDoc && canvasRef.current) {
       renderPageAndExtractText(pdfDoc, currentPage, canvasRef.current, scale, 0).then(
         (freshOverlays) => {
@@ -841,14 +1126,18 @@ export default function PdfEditorWorkspace({
     try {
       const allEditedItems = Object.values(pagesOverlays).flat();
       const allDrawings = Object.values(pageDrawings).flat();
+      const allImages = Object.values(pageImages).flat();
       const totalChanges =
-        allEditedItems.filter((i) => i.isEdited).length + allDrawings.length;
+        allEditedItems.filter((i) => i.isEdited).length +
+        allDrawings.length +
+        allImages.length;
 
       const pdfBytes = await exportEditedPdf(
         originalBuffer,
         allEditedItems,
         pageRotations,
-        allDrawings
+        allDrawings,
+        allImages
       );
 
       const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
@@ -867,7 +1156,8 @@ export default function PdfEditorWorkspace({
     .flat()
     .filter((i) => i.isEdited).length;
   const totalStrokesCount = Object.values(pageDrawings).flat().length;
-  const totalChangesCount = totalTextEdits + totalStrokesCount;
+  const totalImagesCount = Object.values(pageImages).flat().length;
+  const totalChangesCount = totalTextEdits + totalStrokesCount + totalImagesCount;
 
   const activeStyle = activeItem
     ? getStyleAtSelection(activeItem.segments, selectionRange.start, selectionRange.end)
@@ -934,6 +1224,15 @@ export default function PdfEditorWorkspace({
 
   return (
     <div className="flex flex-col h-screen bg-slate-100">
+      {/* Hidden Input untuk Pilih File Gambar Lokal */}
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        onChange={handleImageFileSelected}
+        className="hidden"
+      />
+
       {/* Top Navbar */}
       <header className="bg-white border-b border-red-100 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-xs z-30">
         <div className="flex items-center gap-2.5">
@@ -964,6 +1263,7 @@ export default function PdfEditorWorkspace({
             disabled={currentPage <= 1}
             onClick={() => {
               setActiveItemId(null);
+              setActiveImageId(null);
               setCurrentPage((p) => p - 1);
             }}
             className="p-1.5 rounded hover:bg-white hover:text-red-700 disabled:opacity-40 transition"
@@ -996,6 +1296,7 @@ export default function PdfEditorWorkspace({
             disabled={currentPage >= numPages}
             onClick={() => {
               setActiveItemId(null);
+              setActiveImageId(null);
               setCurrentPage((p) => p + 1);
             }}
             className="p-1.5 rounded hover:bg-white hover:text-red-700 disabled:opacity-40 transition"
@@ -1091,7 +1392,7 @@ export default function PdfEditorWorkspace({
         </div>
       </header>
 
-      {/* Secondary Toolbar: Add Text, Draw (Pen / Highlight Stabilo), & Text Formatting */}
+      {/* Secondary Toolbar: + Text, Draw, + Image & Contextual Controls */}
       <div
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => e.stopPropagation()}
@@ -1104,6 +1405,7 @@ export default function PdfEditorWorkspace({
             setIsAddTextMode((prev) => !prev);
             setIsDrawMode(false);
             setActiveItemId(null);
+            setActiveImageId(null);
           }}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
             isAddTextMode
@@ -1123,6 +1425,7 @@ export default function PdfEditorWorkspace({
             setIsDrawMode((prev) => !prev);
             setIsAddTextMode(false);
             setActiveItemId(null);
+            setActiveImageId(null);
           }}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
             isDrawMode
@@ -1135,12 +1438,27 @@ export default function PdfEditorWorkspace({
           {isDrawMode ? 'Selesai Draw' : 'Draw'}
         </button>
 
+        {/* Tombol Tambah Gambar: + Image */}
+        <button
+          type="button"
+          onClick={() => {
+            setIsAddTextMode(false);
+            setIsDrawMode(false);
+            setActiveItemId(null);
+            imageInputRef.current?.click();
+          }}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
+          title="Sisipkan gambar atau tanda tangan (PNG/JPG/WebP)"
+        >
+          <ImagePlus className="w-3.5 h-3.5" />
+          + Image
+        </button>
+
         <div className="h-5 w-[1px] bg-slate-300" />
 
-        {/* KONTROL KHUSUS MODE DRAW (Pen vs Highlight Stabilo, Warna, Ketebalan) */}
+        {/* KONTROL KHUSUS MODE DRAW */}
         {isDrawMode ? (
           <>
-            {/* Pilihan Jenis Draw: Pen vs Highlight Stabilo */}
             <div
               className="flex items-center bg-slate-100 border border-slate-300 rounded-md p-0.5"
               role="group"
@@ -1154,7 +1472,6 @@ export default function PdfEditorWorkspace({
                     ? 'bg-red-700 text-white shadow-2xs'
                     : 'text-slate-700 hover:bg-white hover:text-red-700'
                 }`}
-                title="Pena biasa untuk coret-coret atau tanda tangan"
               >
                 <PenTool className="w-3 h-3" />
                 Pen
@@ -1168,7 +1485,6 @@ export default function PdfEditorWorkspace({
                     ? 'bg-red-700 text-white shadow-2xs'
                     : 'text-slate-700 hover:bg-white hover:text-red-700'
                 }`}
-                title="Stabilo transparan untuk menandai revisi"
               >
                 <Highlighter className="w-3 h-3" />
                 Highlight
@@ -1177,7 +1493,6 @@ export default function PdfEditorWorkspace({
 
             <div className="h-4 w-[1px] bg-slate-300" />
 
-            {/* Pilihan Warna Draw */}
             <div className="flex items-center gap-1.5">
               {(drawTool === 'highlight' ? HIGHLIGHT_COLORS : PEN_COLORS).map((c) => {
                 const currentHex =
@@ -1209,7 +1524,6 @@ export default function PdfEditorWorkspace({
 
             <div className="h-4 w-[1px] bg-slate-300" />
 
-            {/* Pilihan Ukuran Tebal Garis */}
             <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-md px-1.5 py-1">
               {(drawTool === 'highlight' ? HIGHLIGHT_SIZES : PEN_SIZES).map((sz) => {
                 const currentSize =
@@ -1248,7 +1562,6 @@ export default function PdfEditorWorkspace({
               })}
             </div>
 
-            {/* Tombol Bersihkan Coretan Halaman Ini */}
             {currentDrawings.length > 0 && (
               <>
                 <div className="h-4 w-[1px] bg-slate-300" />
@@ -1256,13 +1569,39 @@ export default function PdfEditorWorkspace({
                   type="button"
                   onClick={handleClearPageDrawings}
                   className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
-                  title="Hapus semua coretan di halaman ini"
                 >
                   <Eraser className="w-3.5 h-3.5" />
                   Hapus Coretan
                 </button>
               </>
             )}
+          </>
+        ) : activeImage ? (
+          /* KONTROL KHUSUS SAAT GAMBAR DIPILIH (Crop & Hapus) */
+          <>
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+              Seret gambar untuk memindah · Tarik sudut kanan bawah untuk ukuran
+            </span>
+
+            <button
+              type="button"
+              onClick={() => handleOpenCropModal(activeImage)}
+              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-red-50 hover:text-red-700 border border-slate-300 rounded-md transition cursor-pointer"
+              title="Potong (Crop) bagian gambar"
+            >
+              <Crop className="w-3.5 h-3.5" />
+              Crop Gambar
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleDeleteImage(activeImage.id)}
+              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
+              title="Hapus gambar ini"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Hapus
+            </button>
           </>
         ) : activeItem && activeStyle ? (
           /* KONTROL PEMFORMATAN TEKS SAAT KOTAK TEKS DIPILIH */
@@ -1271,7 +1610,6 @@ export default function PdfEditorWorkspace({
               {hasTextSelection ? 'Target: Teks Diblok' : 'Target: Seluruh Baris'}
             </span>
 
-            {/* Pilihan Jenis Font */}
             <div
               className="flex items-center bg-slate-100 border border-slate-300 rounded-md p-0.5"
               role="group"
@@ -1302,7 +1640,6 @@ export default function PdfEditorWorkspace({
 
             <div className="h-4 w-[1px] bg-slate-300" />
 
-            {/* Kontrol Ukuran Font */}
             <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-md px-1 py-0.5">
               <button
                 type="button"
@@ -1335,7 +1672,6 @@ export default function PdfEditorWorkspace({
 
             <div className="h-4 w-[1px] bg-slate-300" />
 
-            {/* Tombol Bold & Italic */}
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -1370,7 +1706,6 @@ export default function PdfEditorWorkspace({
 
             <div className="h-4 w-[1px] bg-slate-300" />
 
-            {/* Pilihan Warna Teks */}
             <div className="flex items-center gap-1.5">
               {TEXT_COLORS.map((color) => {
                 const isColorSelected =
@@ -1397,7 +1732,6 @@ export default function PdfEditorWorkspace({
               })}
             </div>
 
-            {/* Tombol Hapus Teks */}
             <div className="h-4 w-[1px] bg-slate-300" />
             <button
               type="button"
@@ -1415,8 +1749,8 @@ export default function PdfEditorWorkspace({
           </span>
         ) : (
           <span className="text-xs text-red-900">
-            Ketuk teks untuk mengedit, atau gunakan <strong>+ Text</strong> &{' '}
-            <strong>Draw</strong> (Pen / Stabilo Highlight).
+            Ketuk teks untuk mengedit, atau gunakan <strong>+ Text</strong>,{' '}
+            <strong>Draw</strong> & <strong>+ Image</strong>.
           </span>
         )}
       </div>
@@ -1427,6 +1761,7 @@ export default function PdfEditorWorkspace({
         className="flex-1 overflow-auto p-8 flex justify-center items-start"
         onClick={() => {
           setActiveItemId(null);
+          setActiveImageId(null);
           setIsAddTextMode(false);
         }}
       >
@@ -1540,6 +1875,7 @@ export default function PdfEditorWorkspace({
                       return;
                     }
 
+                    setActiveImageId(null);
                     if (activeItemId !== item.id) {
                       setActiveItemId(item.id);
                       const fullLen = item.segments.reduce(
@@ -1633,7 +1969,88 @@ export default function PdfEditorWorkspace({
             })}
           </div>
 
-          {/* Layer 3: SVG Vector Drawing Layer (Pen & Highlight Stabilo) */}
+          {/* Layer 3: Overlay Gambar (Add Image: Drag, Resize & Crop) */}
+          <div className="absolute inset-0 pointer-events-none">
+            {currentImages.map((img) => {
+              const isImgSelected = activeImageId === img.id;
+              return (
+                <div
+                  key={img.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (isDrawMode) return;
+                    setActiveItemId(null);
+                    setIsAddTextMode(false);
+                    setActiveImageId(img.id);
+                  }}
+                  onPointerDown={(e) => {
+                    if (isDrawMode) return;
+                    e.stopPropagation();
+                    setActiveItemId(null);
+                    setIsAddTextMode(false);
+                    setActiveImageId(img.id);
+                    pushHistory();
+                    setImageTransformState({
+                      imageId: img.id,
+                      mode: 'drag',
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      origScreenX: img.screenRect.x,
+                      origScreenY: img.screenRect.y,
+                      origScreenW: img.screenRect.width,
+                      origScreenH: img.screenRect.height,
+                    });
+                  }}
+                  style={{
+                    position: 'absolute',
+                    left: `${img.screenRect.x}px`,
+                    top: `${img.screenRect.y}px`,
+                    width: `${img.screenRect.width}px`,
+                    height: `${img.screenRect.height}px`,
+                    touchAction: 'none',
+                  }}
+                  className={`select-none ${
+                    isDrawMode ? 'pointer-events-none' : 'pointer-events-auto cursor-move'
+                  } ${
+                    isImgSelected
+                      ? 'ring-2 ring-red-700 z-20'
+                      : 'hover:ring-1 hover:ring-red-400 z-12'
+                  }`}
+                >
+                  <img
+                    src={img.dataUrl}
+                    alt="Sisipan PDF"
+                    draggable={false}
+                    className="w-full h-full object-fill block pointer-events-none"
+                  />
+
+                  {/* Handle Resize di Pojok Kanan Bawah */}
+                  {isImgSelected && (
+                    <div
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        pushHistory();
+                        setImageTransformState({
+                          imageId: img.id,
+                          mode: 'resize',
+                          startX: e.clientX,
+                          startY: e.clientY,
+                          origScreenX: img.screenRect.x,
+                          origScreenY: img.screenRect.y,
+                          origScreenW: img.screenRect.width,
+                          origScreenH: img.screenRect.height,
+                        });
+                      }}
+                      className="absolute -bottom-2 -right-2 w-4 h-4 bg-red-700 border-2 border-white rounded-xs shadow cursor-nwse-resize"
+                      title="Tarik untuk mengubah ukuran gambar"
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Layer 4: SVG Vector Drawing Layer (Pen & Highlight Stabilo) */}
           <svg
             onPointerDown={handleDrawPointerDown}
             onPointerMove={handleDrawPointerMove}
@@ -1653,6 +2070,144 @@ export default function PdfEditorWorkspace({
           </svg>
         </div>
       </main>
+
+      {/* Modal Potong Gambar (Crop Image) */}
+      {croppingImage && (
+        <div
+          onClick={() => setCroppingImage(null)}
+          className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full p-5 flex flex-col gap-4"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2 font-bold text-slate-800 text-sm">
+                <Crop className="w-4 h-4 text-red-700" />
+                Potong Gambar (Crop)
+              </div>
+              <button
+                type="button"
+                onClick={() => setCroppingImage(null)}
+                className="p-1 rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Pratinjau Area Crop */}
+            <div className="relative mx-auto bg-slate-100 border border-slate-300 rounded-lg overflow-hidden max-h-[280px] flex items-center justify-center">
+              <div className="relative inline-block">
+                <img
+                  src={croppingImage.originalDataUrl}
+                  alt="Pratinjau Crop"
+                  className="max-h-[260px] w-auto block select-none opacity-45"
+                />
+                <div
+                  style={{
+                    left: `${cropBox.x * 100}%`,
+                    top: `${cropBox.y * 100}%`,
+                    width: `${cropBox.width * 100}%`,
+                    height: `${cropBox.height * 100}%`,
+                  }}
+                  className="absolute border-2 border-red-600 shadow-[0_0_0_9999px_rgba(15,23,42,0.35)] pointer-events-none"
+                />
+              </div>
+            </div>
+
+            {/* Slider Pengatur Batas Potong */}
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <label className="flex flex-col gap-1 font-medium text-slate-700">
+                Batas Kiri ({Math.round(cropBox.x * 100)}%)
+                <input
+                  type="range"
+                  min={0}
+                  max={0.8}
+                  step={0.01}
+                  value={cropBox.x}
+                  onChange={(e) => {
+                    const nextX = Number(e.target.value);
+                    setCropBox((prev) => ({
+                      ...prev,
+                      x: nextX,
+                      width: Math.min(prev.width, 1 - nextX),
+                    }));
+                  }}
+                  className="accent-red-700"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1 font-medium text-slate-700">
+                Lebar Area ({Math.round(cropBox.width * 100)}%)
+                <input
+                  type="range"
+                  min={0.1}
+                  max={1 - cropBox.x}
+                  step={0.01}
+                  value={cropBox.width}
+                  onChange={(e) =>
+                    setCropBox((prev) => ({ ...prev, width: Number(e.target.value) }))
+                  }
+                  className="accent-red-700"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1 font-medium text-slate-700">
+                Batas Atas ({Math.round(cropBox.y * 100)}%)
+                <input
+                  type="range"
+                  min={0}
+                  max={0.8}
+                  step={0.01}
+                  value={cropBox.y}
+                  onChange={(e) => {
+                    const nextY = Number(e.target.value);
+                    setCropBox((prev) => ({
+                      ...prev,
+                      y: nextY,
+                      height: Math.min(prev.height, 1 - nextY),
+                    }));
+                  }}
+                  className="accent-red-700"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1 font-medium text-slate-700">
+                Tinggi Area ({Math.round(cropBox.height * 100)}%)
+                <input
+                  type="range"
+                  min={0.1}
+                  max={1 - cropBox.y}
+                  step={0.01}
+                  value={cropBox.height}
+                  onChange={(e) =>
+                    setCropBox((prev) => ({ ...prev, height: Number(e.target.value) }))
+                  }
+                  className="accent-red-700"
+                />
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setCroppingImage(null)}
+                className="px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmCrop}
+                className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold bg-red-700 hover:bg-red-800 text-white rounded-lg transition cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" />
+                Terapkan Crop
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

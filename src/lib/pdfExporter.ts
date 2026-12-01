@@ -6,13 +6,14 @@ import {
   degrees,
   LineCapStyle,
 } from 'pdf-lib';
-import { DrawStroke, TextItemOverlay } from '@/types/pdf';
+import { DrawStroke, ImageOverlay, TextItemOverlay } from '@/types/pdf';
 
 export async function exportEditedPdf(
   originalArrayBuffer: ArrayBuffer,
   editedItems: TextItemOverlay[],
   pageRotations: Record<number, number> = {},
-  drawings: DrawStroke[] = []
+  drawings: DrawStroke[] = [],
+  images: ImageOverlay[] = []
 ): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.load(originalArrayBuffer);
   const pages = pdfDoc.getPages();
@@ -95,7 +96,30 @@ export async function exportEditedPdf(
     }
   }
 
-  // 3. Gambar seluruh coretan (Pen & Highlight Stabilo) ke halaman PDF
+  // 3. Tanamkan gambar (Add Image) ke halaman PDF
+  for (const imgItem of images) {
+    const page = pages[imgItem.pageIndex];
+    if (!page || !imgItem.dataUrl) continue;
+
+    const base64Data = imgItem.dataUrl.split(',')[1];
+    if (!base64Data) continue;
+
+    const binaryString = atob(base64Data);
+    const pngBytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) {
+      pngBytes[i] = binaryString.charCodeAt(i);
+    }
+
+    const embeddedImage = await pdfDoc.embedPng(pngBytes);
+    page.drawImage(embeddedImage, {
+      x: imgItem.pdfRect.x,
+      y: imgItem.pdfRect.y,
+      width: imgItem.pdfRect.width,
+      height: imgItem.pdfRect.height,
+    });
+  }
+
+  // 4. Gambar seluruh coretan (Pen & Highlight Stabilo) ke halaman PDF
   for (const stroke of drawings) {
     const page = pages[stroke.pageIndex];
     if (!page || stroke.points.length === 0) continue;

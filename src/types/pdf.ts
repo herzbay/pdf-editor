@@ -64,3 +64,22 @@ export interface TextItemOverlay {
   isEdited: boolean;
   isAdded?: boolean;
 }
+
+export interface ImageOverlay {
+  id: string;
+  pageIndex: number;
+  dataUrl: string; 
+  originalDataUrl: string; 
+  screenRect: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+  pdfRect: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+}
