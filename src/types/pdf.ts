@@ -32,7 +32,6 @@ export interface TextItemOverlay {
     width: number;
     height: number;
   };
-  // Properti default/awal baris
   fontSize: number;
   fontFamily: DetectedFontFamily;
   isBold: boolean;
@@ -40,4 +39,5 @@ export interface TextItemOverlay {
   backgroundColor: RgbColor;
   textColor: RgbColor;
   isEdited: boolean;
+  isAdded?: boolean; 
 }
