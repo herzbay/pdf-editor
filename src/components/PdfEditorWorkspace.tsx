@@ -20,6 +20,8 @@ import {
   Minus,
   Plus,
   Type,
+  Trash2,
+  GripVertical,
 } from 'lucide-react';
 import {
   DetectedFontFamily,
@@ -44,6 +46,12 @@ interface EditorSnapshot {
   pagesOverlays: Record<number, TextItemOverlay[]>;
   pageRotations: Record<number, number>;
 }
+
+const FONT_OPTIONS: { id: DetectedFontFamily; label: string; title: string }[] = [
+  { id: 'serif', label: 'Serif', title: 'Times New Roman (Serif)' },
+  { id: 'sans', label: 'Sans', title: 'Arial / Helvetica (Sans-Serif)' },
+  { id: 'mono', label: 'Mono', title: 'Courier (Monospace)' },
+];
 
 const TEXT_COLORS = [
   { label: 'Hitam', value: { r: 0, g: 0, b: 0 }, hex: '#000000' },
@@ -131,6 +139,8 @@ function cloneOverlaysMap(
   for (const [pageKey, items] of Object.entries(map)) {
     cloned[Number(pageKey)] = items.map((item) => ({
       ...item,
+      screenRect: { ...item.screenRect },
+      pdfRect: { ...item.pdfRect },
       segments: item.segments.map((seg) => ({
         ...seg,
         textColor: { ...seg.textColor },
@@ -146,6 +156,7 @@ export default function PdfEditorWorkspace({
   onSaveComplete,
 }: PdfEditorWorkspaceProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const overlayContainerRef = useRef<HTMLDivElement | null>(null);
   const mainContainerRef = useRef<HTMLElement | null>(null);
   const editableRef = useRef<HTMLDivElement | null>(null);
   const pendingSelectionRef = useRef<{ start: number; end: number } | null>(null);
@@ -165,15 +176,24 @@ export default function PdfEditorWorkspace({
   const [futureHistory, setFutureHistory] = useState<EditorSnapshot[]>([]);
 
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
+  const [isAddTextMode, setIsAddTextMode] = useState<boolean>(false);
   const [selectionRange, setSelectionRange] = useState<{ start: number; end: number }>({
     start: 0,
     end: 0,
   });
 
+  // Dragging state untuk memindahkan posisi kotak Add Text
+  const [draggingState, setDraggingState] = useState<{
+    itemId: string;
+    startMouseX: number;
+    startMouseY: number;
+    origScreenX: number;
+    origScreenY: number;
+  } | null>(null);
+
   const [isRendering, setIsRendering] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
-  // Sinkronkan input teks halaman setiap kali currentPage berubah
   useEffect(() => {
     setPageInput(String(currentPage));
   }, [currentPage]);
@@ -219,12 +239,18 @@ export default function PdfEditorWorkspace({
           currentRotation
         );
 
+        const page = await pdfDoc!.getPage(currentPage);
+        const totalRotation = (page.rotate + currentRotation) % 360;
+        const viewport = page.getViewport({ scale, rotation: totalRotation });
+
         if (!isCancelled) {
           setPagesOverlays((prev) => {
             const existing = prev[currentPage];
             if (!existing) {
               return { ...prev, [currentPage]: extracted };
             }
+
+            // Pertahankan perubahan teks bawaan saat zoom/rotate berubah
             const merged = extracted.map((newItem) => {
               const oldItem = existing.find((o) => o.id === newItem.id);
               if (oldItem && oldItem.isEdited) {
@@ -236,7 +262,31 @@ export default function PdfEditorWorkspace({
               }
               return newItem;
             });
-            return { ...prev, [currentPage]: merged };
+
+            // Pertahankan kotak Add Text milik user & hitung ulang posisi layarnya sesuai zoom baru
+            const addedItems = existing
+              .filter((o) => o.isAdded)
+              .map((added) => {
+                const bottomLeft = viewport.convertToViewportPoint(
+                  added.pdfRect.x,
+                  added.pdfRect.y - added.pdfRect.height * 0.22
+                );
+                const topRight = viewport.convertToViewportPoint(
+                  added.pdfRect.x + added.pdfRect.width,
+                  added.pdfRect.y + added.pdfRect.height * 0.95
+                );
+                return {
+                  ...added,
+                  screenRect: {
+                    x: Math.min(bottomLeft[0], topRight[0]),
+                    y: Math.min(bottomLeft[1], topRight[1]),
+                    width: Math.max(Math.abs(topRight[0] - bottomLeft[0]), 24),
+                    height: Math.max(Math.abs(topRight[1] - bottomLeft[1]), 14),
+                  },
+                };
+              });
+
+            return { ...prev, [currentPage]: [...merged, ...addedItems] };
           });
         }
       } catch (err) {
@@ -252,10 +302,9 @@ export default function PdfEditorWorkspace({
     };
   }, [pdfDoc, currentPage, scale, currentRotation]);
 
-  // Simpan snapshot ke riwayat Undo sebelum melakukan perubahan baru
   const pushHistory = useCallback(() => {
     setPastHistory((prev) => [
-      ...prev.slice(-29), // Simpan hingga 30 langkah terakhir
+      ...prev.slice(-29),
       {
         pagesOverlays: cloneOverlaysMap(pagesOverlays),
         pageRotations: { ...pageRotations },
@@ -264,7 +313,6 @@ export default function PdfEditorWorkspace({
     setFutureHistory([]);
   }, [pagesOverlays, pageRotations]);
 
-  // Undo: kembali ke perubahan sebelumnya
   const handleUndo = useCallback(() => {
     if (pastHistory.length === 0) return;
     const previous = pastHistory[pastHistory.length - 1];
@@ -280,7 +328,6 @@ export default function PdfEditorWorkspace({
     setActiveItemId(null);
   }, [pastHistory, pagesOverlays, pageRotations]);
 
-  // Redo: maju kembali ke perubahan setelahnya
   const handleRedo = useCallback(() => {
     if (futureHistory.length === 0) return;
     const next = futureHistory[0];
@@ -296,9 +343,12 @@ export default function PdfEditorWorkspace({
     setActiveItemId(null);
   }, [futureHistory, pagesOverlays, pageRotations]);
 
-  // Keyboard shortcut Ctrl+Z / Ctrl+Y saat tidak sedang mengetik di dalam kotak teks
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isAddTextMode) {
+        setIsAddTextMode(false);
+        return;
+      }
       if (activeItemId) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -311,9 +361,182 @@ export default function PdfEditorWorkspace({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeItemId, handleUndo, handleRedo]);
+  }, [activeItemId, isAddTextMode, handleUndo, handleRedo]);
 
-  // Fit to Page: sesuaikan skala otomatis agar seluruh halaman muat di layar
+  // Handler mouse move & mouse up untuk menggeser (drag) kotak Add Text
+  useEffect(() => {
+    if (!draggingState || !pdfDoc) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const dx = e.clientX - draggingState.startMouseX;
+      const dy = e.clientY - draggingState.startMouseY;
+      const newScreenX = Math.max(0, draggingState.origScreenX + dx);
+      const newScreenY = Math.max(0, draggingState.origScreenY + dy);
+
+      setPagesOverlays((prev) => ({
+        ...prev,
+        [currentPage]: prev[currentPage].map((item) =>
+          item.id === draggingState.itemId
+            ? {
+                ...item,
+                screenRect: {
+                  ...item.screenRect,
+                  x: newScreenX,
+                  y: newScreenY,
+                },
+              }
+            : item
+        ),
+      }));
+    };
+
+    const handleMouseUp = async (e: MouseEvent) => {
+      const dx = e.clientX - draggingState.startMouseX;
+      const dy = e.clientY - draggingState.startMouseY;
+      const finalScreenX = Math.max(0, draggingState.origScreenX + dx);
+      const finalScreenY = Math.max(0, draggingState.origScreenY + dy);
+
+      const page = await pdfDoc.getPage(currentPage);
+      const totalRotation = (page.rotate + currentRotation) % 360;
+      const viewport = page.getViewport({ scale, rotation: totalRotation });
+
+      setPagesOverlays((prev) => ({
+        ...prev,
+        [currentPage]: prev[currentPage].map((item) => {
+          if (item.id !== draggingState.itemId) return item;
+          // Konversi posisi layar baru ke koordinat baseline PDF
+          const baselineScreenY = finalScreenY + item.screenRect.height * 0.8;
+          const [pdfX, pdfY] = viewport.convertToPdfPoint(
+            finalScreenX,
+            baselineScreenY
+          );
+          return {
+            ...item,
+            pdfRect: {
+              ...item.pdfRect,
+              x: pdfX,
+              y: pdfY,
+            },
+          };
+        }),
+      }));
+
+      setDraggingState(null);
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [draggingState, pdfDoc, currentPage, scale, currentRotation]);
+
+  // Tambah kotak teks baru di posisi klik mana pun (termasuk sebaris dengan teks yang ada)
+  const handleAddTextAtPosition = async (
+    clientX: number,
+    clientY: number,
+    customBaselineScreenY?: number
+  ) => {
+    if (!pdfDoc || !overlayContainerRef.current) return;
+
+    const rect = overlayContainerRef.current.getBoundingClientRect();
+    const clickX = Math.max(0, clientX - rect.left);
+    const clickY = Math.max(0, clientY - rect.top);
+
+    const page = await pdfDoc.getPage(currentPage);
+    const totalRotation = (page.rotate + currentRotation) % 360;
+    const viewport = page.getViewport({ scale, rotation: totalRotation });
+
+    // Jika user mengklik tepat di samping baris yang ada, sejajarkan baseline-nya otomatis!
+    const existingItems = pagesOverlays[currentPage] || [];
+    const nearbySameLineItem = existingItems.find(
+      (item) =>
+        clickY >= item.screenRect.y - 4 &&
+        clickY <= item.screenRect.y + item.screenRect.height + 4
+    );
+
+    const defaultFontSize = nearbySameLineItem ? nearbySameLineItem.fontSize : 12;
+    const defaultFontFamily: DetectedFontFamily = nearbySameLineItem
+      ? nearbySameLineItem.fontFamily
+      : 'serif';
+
+    const screenHeight = defaultFontSize * scale * 1.17;
+    const screenY =
+      customBaselineScreenY !== undefined
+        ? customBaselineScreenY
+        : nearbySameLineItem
+        ? nearbySameLineItem.screenRect.y
+        : Math.max(0, clickY - screenHeight * 0.5);
+
+    const baselineScreenY = screenY + screenHeight * 0.8;
+    const [pdfX, pdfY] = viewport.convertToPdfPoint(clickX, baselineScreenY);
+
+    pushHistory();
+
+    const newId = `added-${currentPage}-${Date.now()}`;
+    const initialText = 'Teks baru';
+    const defaultColor = { r: 0, g: 0, b: 0 };
+
+    const newItem: TextItemOverlay = {
+      id: newId,
+      pageIndex: currentPage - 1,
+      originalText: '',
+      segments: [
+        {
+          text: initialText,
+          fontFamily: defaultFontFamily,
+          fontSize: defaultFontSize,
+          isBold: false,
+          isItalic: false,
+          textColor: defaultColor,
+        },
+      ],
+      screenRect: {
+        x: clickX,
+        y: screenY,
+        width: 80,
+        height: screenHeight,
+      },
+      pdfRect: {
+        x: pdfX,
+        y: pdfY,
+        width: 60,
+        height: defaultFontSize,
+      },
+      fontSize: defaultFontSize,
+      fontFamily: defaultFontFamily,
+      isBold: false,
+      isItalic: false,
+      backgroundColor: { r: 1, g: 1, b: 1 },
+      textColor: defaultColor,
+      isEdited: true,
+      isAdded: true,
+    };
+
+    setPagesOverlays((prev) => ({
+      ...prev,
+      [currentPage]: [...(prev[currentPage] || []), newItem],
+    }));
+
+    setIsAddTextMode(false);
+    setActiveItemId(newId);
+    // Langsung blok seluruh "Teks baru" agar user bisa langsung mengetik penggantinya
+    pendingSelectionRef.current = { start: 0, end: initialText.length };
+    setSelectionRange({ start: 0, end: initialText.length });
+  };
+
+  const handleDeleteAddedItem = (id: string) => {
+    pushHistory();
+    setPagesOverlays((prev) => ({
+      ...prev,
+      [currentPage]: (prev[currentPage] || []).filter((item) => item.id !== id),
+    }));
+    if (activeItemId === id) {
+      setActiveItemId(null);
+    }
+  };
+
   const handleFitToPage = async () => {
     if (!pdfDoc || !mainContainerRef.current) return;
     const page = await pdfDoc.getPage(currentPage);
@@ -330,7 +553,6 @@ export default function PdfEditorWorkspace({
     setScale(Number(optimalScale.toFixed(2)));
   };
 
-  // Rotate Page 90 derajat searah jarum jam
   const handleRotatePage = () => {
     pushHistory();
     setActiveItemId(null);
@@ -340,7 +562,6 @@ export default function PdfEditorWorkspace({
     }));
   };
 
-  // Lompat ke nomor halaman yang diketik pengguna
   const handlePageJumpSubmit = () => {
     const parsed = parseInt(pageInput, 10);
     if (!isNaN(parsed) && numPages > 0) {
@@ -423,7 +644,6 @@ export default function PdfEditorWorkspace({
     }));
   };
 
-  // Reset semua perubahan ke kondisi awal
   const handleResetAll = () => {
     pushHistory();
     setActiveItemId(null);
@@ -437,7 +657,7 @@ export default function PdfEditorWorkspace({
     }
   };
 
-const handleSavePdf = async () => {
+  const handleSavePdf = async () => {
     if (!originalBuffer) return;
     setIsExporting(true);
     try {
@@ -452,7 +672,6 @@ const handleSavePdf = async () => {
       const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
 
-      // Kirim hasil ke halaman Download & kunci sesi editor
       onSaveComplete(url, totalChanges);
     } catch (error) {
       console.error('Gagal menyimpan PDF:', error);
@@ -498,7 +717,7 @@ const handleSavePdf = async () => {
           )}
         </div>
 
-        {/* Kontrol Navigasi Halaman (Input Langsung), Zoom, Fit to Page & Rotate */}
+        {/* Kontrol Navigasi Halaman, Zoom, Fit & Rotate */}
         <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 p-1 rounded-lg">
           <button
             disabled={currentPage <= 1}
@@ -512,7 +731,6 @@ const handleSavePdf = async () => {
             <ChevronLeft className="w-4 h-4" />
           </button>
 
-          {/* Input Nomor Halaman Langsung */}
           <div className="flex items-center gap-1 px-1 text-xs font-semibold text-slate-700">
             <span>Hal</span>
             <input
@@ -547,7 +765,6 @@ const handleSavePdf = async () => {
 
           <div className="h-4 w-[1px] bg-slate-300 mx-1" />
 
-          {/* Zoom Controls */}
           <button
             onClick={() => setScale((s) => Math.max(0.5, Number((s - 0.25).toFixed(2))))}
             className="p-1.5 rounded hover:bg-white hover:text-red-700 transition"
@@ -568,7 +785,6 @@ const handleSavePdf = async () => {
 
           <div className="h-4 w-[1px] bg-slate-300 mx-1" />
 
-          {/* Fit to Page */}
           <button
             onClick={handleFitToPage}
             className="flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold text-slate-700 hover:bg-white hover:text-red-700 transition"
@@ -578,7 +794,6 @@ const handleSavePdf = async () => {
             <span className="hidden md:inline">Fit</span>
           </button>
 
-          {/* Rotate Page */}
           <button
             onClick={handleRotatePage}
             className="flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold text-slate-700 hover:bg-white hover:text-red-700 transition"
@@ -589,7 +804,7 @@ const handleSavePdf = async () => {
           </button>
         </div>
 
-        {/* Aksi Undo, Redo, Reset All & Export */}
+        {/* Aksi Undo, Redo, Reset All & Save PDF */}
         <div className="flex items-center gap-1.5">
           <div className="flex items-center bg-slate-50 border border-slate-200 p-0.5 rounded-lg mr-1">
             <button
@@ -635,34 +850,65 @@ const handleSavePdf = async () => {
         </div>
       </header>
 
-      {/* Text Formatting Toolbar */}
+      {/* Text Formatting & Add Text Toolbar */}
       <div
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => e.stopPropagation()}
         className="bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-center gap-3 z-20 min-h-[46px]"
       >
+        {/* Tombol Utama: Add Text di mana saja */}
+        <button
+          type="button"
+          onClick={() => {
+            setIsAddTextMode((prev) => !prev);
+            setActiveItemId(null);
+          }}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+            isAddTextMode
+              ? 'bg-red-700 text-white border-red-700 shadow-xs'
+              : 'bg-red-50 text-red-800 border-red-200 hover:bg-red-100'
+          }`}
+          title="Klik lalu klik di mana saja pada dokumen untuk menambah teks baru"
+        >
+          <Type className="w-3.5 h-3.5" />
+          {isAddTextMode ? 'Klik Area PDF...' : '+ Add Text'}
+        </button>
+
+        <div className="h-5 w-[1px] bg-slate-300" />
+
         {activeItem && activeStyle ? (
           <>
-            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-red-50 text-red-800 border border-red-200">
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
               {hasTextSelection ? 'Target: Teks Diblok' : 'Target: Seluruh Baris'}
             </span>
 
-            {/* Pilihan Keluarga Font */}
-            <div className="flex items-center gap-1.5">
-              <Type className="w-4 h-4 text-slate-500" />
-              <select
-                value={activeStyle.fontFamily}
-                onChange={(e) =>
-                  handleApplyStyleToSelection({
-                    fontFamily: e.target.value as DetectedFontFamily,
-                  })
-                }
-                className="text-xs font-medium text-slate-800 bg-slate-50 border border-slate-300 rounded-md px-2 py-1 focus:outline-none focus:border-red-700"
-              >
-                <option value="serif">Serif (Times New Roman)</option>
-                <option value="sans">Sans-Serif (Arial / Helvetica)</option>
-                <option value="mono">Monospace (Courier)</option>
-              </select>
+            {/* Pilihan Jenis Font Interaktif (Sama seperti Bold/Italic agar bisa langsung diklik) */}
+            <div
+              className="flex items-center bg-slate-100 border border-slate-300 rounded-md p-0.5"
+              role="group"
+              aria-label="Pilihan Jenis Font"
+            >
+              {FONT_OPTIONS.map((fontOpt) => {
+                const isFontActive = activeStyle.fontFamily === fontOpt.id;
+                return (
+                  <button
+                    key={fontOpt.id}
+                    type="button"
+                    onClick={() =>
+                      handleApplyStyleToSelection({ fontFamily: fontOpt.id })
+                    }
+                    style={{ fontFamily: getCssFontFamily(fontOpt.id) }}
+                    className={`px-2.5 py-1 text-xs font-semibold rounded transition cursor-pointer ${
+                      isFontActive
+                        ? 'bg-red-700 text-white shadow-2xs'
+                        : 'text-slate-700 hover:bg-white hover:text-red-700'
+                    }`}
+                    title={fontOpt.title}
+                  >
+                    {fontOpt.label}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="h-4 w-[1px] bg-slate-300" />
@@ -676,7 +922,7 @@ const handleSavePdf = async () => {
                     fontSize: Math.max(6, Number((seg.fontSize - 0.5).toFixed(1))),
                   }))
                 }
-                className="p-1 hover:bg-white hover:text-red-700 rounded transition"
+                className="p-1 hover:bg-white hover:text-red-700 rounded transition cursor-pointer"
                 title="Perkecil Ukuran Font"
               >
                 <Minus className="w-3.5 h-3.5" />
@@ -691,7 +937,7 @@ const handleSavePdf = async () => {
                     fontSize: Math.min(72, Number((seg.fontSize + 0.5).toFixed(1))),
                   }))
                 }
-                className="p-1 hover:bg-white hover:text-red-700 rounded transition"
+                className="p-1 hover:bg-white hover:text-red-700 rounded transition cursor-pointer"
                 title="Perbesar Ukuran Font"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -707,12 +953,12 @@ const handleSavePdf = async () => {
                 onClick={() =>
                   handleApplyStyleToSelection({ isBold: !activeStyle.isBold })
                 }
-                className={`p-1.5 rounded-md border transition ${
+                className={`p-1.5 rounded-md border transition cursor-pointer ${
                   activeStyle.isBold
                     ? 'bg-red-700 text-white border-red-700'
                     : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50'
                 }`}
-                title="Tebal (Bold) pada teks yang diblok"
+                title="Tebal (Bold)"
               >
                 <Bold className="w-3.5 h-3.5" />
               </button>
@@ -722,12 +968,12 @@ const handleSavePdf = async () => {
                 onClick={() =>
                   handleApplyStyleToSelection({ isItalic: !activeStyle.isItalic })
                 }
-                className={`p-1.5 rounded-md border transition ${
+                className={`p-1.5 rounded-md border transition cursor-pointer ${
                   activeStyle.isItalic
                     ? 'bg-red-700 text-white border-red-700'
                     : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50'
                 }`}
-                title="Miring (Italic) pada teks yang diblok"
+                title="Miring (Italic)"
               >
                 <Italic className="w-3.5 h-3.5" />
               </button>
@@ -751,7 +997,7 @@ const handleSavePdf = async () => {
                       handleApplyStyleToSelection({ textColor: color.value })
                     }
                     style={{ backgroundColor: color.hex }}
-                    className={`w-5 h-5 rounded-full border transition-transform ${
+                    className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
                       isColorSelected
                         ? 'ring-2 ring-offset-1 ring-red-700 scale-110 border-white'
                         : 'border-slate-300 hover:scale-105'
@@ -761,11 +1007,30 @@ const handleSavePdf = async () => {
                 );
               })}
             </div>
+
+            {/* Tombol Hapus khusus untuk teks tambahan (Add Text) */}
+            {activeItem.isAdded && (
+              <>
+                <div className="h-4 w-[1px] bg-slate-300" />
+                <button
+                  type="button"
+                  onClick={() => handleDeleteAddedItem(activeItem.id)}
+                  className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
+                  title="Hapus teks tambahan ini"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Hapus
+                </button>
+              </>
+            )}
           </>
+        ) : isAddTextMode ? (
+          <span className="text-xs font-medium text-red-800">
+            Klik di area mana pun pada halaman PDF (termasuk di samping teks yang sudah ada) untuk menyisipkan teks baru. Tekan <strong>Esc</strong> untuk batal.
+          </span>
         ) : (
           <span className="text-xs text-red-900">
-            Klik teks untuk mengedit, lalu <strong>blok kata tertentu</strong> untuk mengatur{' '}
-            <strong>Bold, Italic, Font, & Ukuran</strong> secara terpisah.
+            Klik teks untuk mengedit, atau klik <strong>+ Add Text</strong> untuk menambah teks baru di mana saja.
           </span>
         )}
       </div>
@@ -774,9 +1039,23 @@ const handleSavePdf = async () => {
       <main
         ref={mainContainerRef}
         className="flex-1 overflow-auto p-8 flex justify-center items-start"
-        onClick={() => setActiveItemId(null)}
+        onClick={() => {
+          setActiveItemId(null);
+          setIsAddTextMode(false);
+        }}
       >
-        <div className="relative shadow-xl bg-white inline-block">
+        <div
+          ref={overlayContainerRef}
+          onClick={(e) => {
+            if (isAddTextMode) {
+              e.stopPropagation();
+              handleAddTextAtPosition(e.clientX, e.clientY);
+            }
+          }}
+          className={`relative shadow-xl bg-white inline-block ${
+            isAddTextMode ? 'cursor-crosshair ring-2 ring-red-400' : ''
+          }`}
+        >
           {isRendering && (
             <div className="absolute inset-0 bg-white/70 flex items-center justify-center z-30">
               <Loader2 className="w-8 h-8 text-red-700 animate-spin" />
@@ -818,11 +1097,16 @@ const handleSavePdf = async () => {
                   );
                 });
 
-              return (
+                return (
                 <div
                   key={item.id}
                   onClick={(e) => {
                     e.stopPropagation();
+                    if (isAddTextMode) {
+                      handleAddTextAtPosition(e.clientX, e.clientY, item.screenRect.y);
+                      return;
+                    }
+
                     if (activeItemId !== item.id) {
                       setActiveItemId(item.id);
                       const fullLen = item.segments.reduce(
@@ -839,16 +1123,23 @@ const handleSavePdf = async () => {
                     top: `${item.screenRect.y}px`,
                     minWidth: `${item.screenRect.width + 4}px`,
                     height: `${item.screenRect.height}px`,
-                    backgroundColor: item.isEdited || isSelected ? bgRgb : 'transparent',
+                    backgroundColor: item.isAdded
+                      ? 'transparent'
+                      : item.isEdited || isSelected
+                      ? bgRgb
+                      : 'transparent',
                   }}
-                  className={`group cursor-text flex items-center transition-colors ${
+                  className={`group flex items-center transition-colors ${
+                    isAddTextMode ? 'cursor-crosshair' : 'cursor-text'
+                  } ${
                     isSelected
-                      ? 'ring-2 ring-red-700 z-20 pr-1'
+                      ? 'ring-2 ring-red-700 z-20 pr-1 bg-white/85'
                       : item.isEdited
                       ? 'ring-1 ring-red-300 z-10'
                       : 'hover:ring-1 hover:ring-red-500 hover:bg-red-500/10'
                   }`}
                 >
+                  {/* 1. Konten Teks (Selalu rata kiri di posisi X eksak) */}
                   {isSelected ? (
                     <div
                       ref={editableRef}
@@ -865,7 +1156,7 @@ const handleSavePdf = async () => {
                         }
                       }}
                       style={{ lineHeight: 1 }}
-                      className="whitespace-pre outline-none border-none caret-red-700 selection:bg-red-600/25 flex items-baseline min-w-[12px]"
+                      className="whitespace-pre outline-none border-none caret-red-700 selection:bg-red-600/25 flex items-baseline min-w-[16px]"
                     >
                       {renderSegments()}
                     </div>
@@ -878,6 +1169,28 @@ const handleSavePdf = async () => {
                         {renderSegments()}
                       </div>
                     )
+                  )}
+
+                  {/* 2. Handle geser posisi (drag) dipindah ke SEBELAH KANAN */}
+                  {item.isAdded && isSelected && (
+                    <span
+                      onMouseDown={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        pushHistory();
+                        setDraggingState({
+                          itemId: item.id,
+                          startMouseX: e.clientX,
+                          startMouseY: e.clientY,
+                          origScreenX: item.screenRect.x,
+                          origScreenY: item.screenRect.y,
+                        });
+                      }}
+                      className="cursor-move text-red-700 hover:bg-red-100 rounded p-0.5 ml-1.5 shrink-0"
+                      title="Seret untuk menggeser posisi teks"
+                    >
+                      <GripVertical className="w-3.5 h-3.5" />
+                    </span>
                   )}
                 </div>
               );
