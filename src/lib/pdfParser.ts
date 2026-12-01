@@ -74,6 +74,7 @@ export async function renderPageAndExtractText(
 
   await page.render({
     canvasContext: context,
+    canvas: canvas,
     viewport: viewport,
   }).promise;
 
