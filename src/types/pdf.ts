@@ -1,9 +1,26 @@
 export type DetectedFontFamily = 'serif' | 'sans' | 'mono';
 
+export type DrawToolType = 'pen' | 'highlight';
+
 export interface RgbColor {
   r: number;
   g: number;
   b: number;
+}
+
+export interface PdfPoint {
+  x: number;
+  y: number;
+}
+
+export interface DrawStroke {
+  id: string;
+  pageIndex: number;
+  tool: DrawToolType;
+  points: PdfPoint[]; 
+  color: RgbColor;
+  strokeWidth: number; 
+  opacity: number; 
 }
 
 export interface TextSegment {
@@ -26,14 +43,12 @@ export interface TextItemOverlay {
     width: number;
     height: number;
   };
-  // Koordinat teks aktif saat ini (berubah jika digeser/drag)
   pdfRect: {
     x: number;
     y: number;
     width: number;
     height: number;
   };
-  // Koordinat asli teks bawaan PDF untuk area whiteout penutup
   originalPdfRect: {
     x: number;
     y: number;

@@ -1,14 +1,23 @@
-import { PDFDocument, rgb, StandardFonts, PDFFont, degrees } from 'pdf-lib';
-import { TextItemOverlay } from '@/types/pdf';
+import {
+  PDFDocument,
+  rgb,
+  StandardFonts,
+  PDFFont,
+  degrees,
+  LineCapStyle,
+} from 'pdf-lib';
+import { DrawStroke, TextItemOverlay } from '@/types/pdf';
 
 export async function exportEditedPdf(
   originalArrayBuffer: ArrayBuffer,
   editedItems: TextItemOverlay[],
-  pageRotations: Record<number, number> = {}
+  pageRotations: Record<number, number> = {},
+  drawings: DrawStroke[] = []
 ): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.load(originalArrayBuffer);
   const pages = pdfDoc.getPages();
 
+  // 1. Terapkan rotasi halaman jika ada
   Object.entries(pageRotations).forEach(([pageNumStr, offsetDeg]) => {
     const pageIndex = Number(pageNumStr) - 1;
     const page = pages[pageIndex];
@@ -35,6 +44,7 @@ export async function exportEditedPdf(
     'mono-bold-italic': await pdfDoc.embedFont(StandardFonts.CourierBoldOblique),
   };
 
+  // 2. Proses edit teks & tambah teks
   const modifiedItems = editedItems.filter((item) => item.isEdited);
 
   for (const item of modifiedItems) {
@@ -44,7 +54,6 @@ export async function exportEditedPdf(
     const fullText = item.segments.map((s) => s.text).join('');
     if (item.isAdded && fullText.trim() === '') continue;
 
-    // 1. Tutup teks lama tepat di koordinat asalnya (originalPdfRect)
     if (!item.isAdded) {
       const orig = item.originalPdfRect || item.pdfRect;
       const { r, g, b } = item.backgroundColor;
@@ -59,7 +68,6 @@ export async function exportEditedPdf(
 
     if (fullText.trim() === '') continue;
 
-    // 2. Gambar tiap segmen di posisi baru (item.pdfRect)
     let currentX = item.pdfRect.x;
     const targetY = item.pdfRect.y;
 
@@ -84,6 +92,52 @@ export async function exportEditedPdf(
 
       const segWidth = selectedFont.widthOfTextAtSize(seg.text, seg.fontSize);
       currentX += segWidth;
+    }
+  }
+
+  // 3. Gambar seluruh coretan (Pen & Highlight Stabilo) ke halaman PDF
+  for (const stroke of drawings) {
+    const page = pages[stroke.pageIndex];
+    if (!page || stroke.points.length === 0) continue;
+
+    const strokeColor = rgb(stroke.color.r, stroke.color.g, stroke.color.b);
+    const capStyle =
+      stroke.tool === 'highlight' ? LineCapStyle.Butt : LineCapStyle.Round;
+
+    if (stroke.points.length === 1) {
+      if (stroke.tool === 'highlight') {
+        page.drawRectangle({
+          x: stroke.points[0].x - stroke.strokeWidth / 2,
+          y: stroke.points[0].y - stroke.strokeWidth / 2,
+          width: stroke.strokeWidth,
+          height: stroke.strokeWidth,
+          color: strokeColor,
+          opacity: stroke.opacity,
+        });
+      } else {
+        page.drawCircle({
+          x: stroke.points[0].x,
+          y: stroke.points[0].y,
+          size: stroke.strokeWidth / 2,
+          color: strokeColor,
+          opacity: stroke.opacity,
+        });
+      }
+      continue;
+    }
+
+    for (let i = 0; i < stroke.points.length - 1; i++) {
+      const p1 = stroke.points[i];
+      const p2 = stroke.points[i + 1];
+
+      page.drawLine({
+        start: { x: p1.x, y: p1.y },
+        end: { x: p2.x, y: p2.y },
+        thickness: stroke.strokeWidth,
+        color: strokeColor,
+        opacity: stroke.opacity,
+        lineCap: capStyle,
+      });
     }
   }
 

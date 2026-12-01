@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { PDFDocumentProxy, PageViewport } from 'pdfjs-dist';
 import {
   Save,
   ZoomIn,
@@ -22,9 +22,15 @@ import {
   Type,
   Trash2,
   GripVertical,
+  PenTool,
+  Highlighter,
+  Eraser,
 } from 'lucide-react';
 import {
   DetectedFontFamily,
+  DrawStroke,
+  DrawToolType,
+  RgbColor,
   TextItemOverlay,
   TextSegment,
 } from '@/types/pdf';
@@ -45,6 +51,7 @@ interface PdfEditorWorkspaceProps {
 interface EditorSnapshot {
   pagesOverlays: Record<number, TextItemOverlay[]>;
   pageRotations: Record<number, number>;
+  pageDrawings: Record<number, DrawStroke[]>;
 }
 
 const FONT_OPTIONS: { id: DetectedFontFamily; label: string; title: string }[] = [
@@ -58,6 +65,34 @@ const TEXT_COLORS = [
   { label: 'Abu Gelap', value: { r: 0.25, g: 0.25, b: 0.25 }, hex: '#404040' },
   { label: 'Biru Navy', value: { r: 0.08, g: 0.22, b: 0.55 }, hex: '#14388C' },
   { label: 'Merah Tua', value: { r: 0.72, g: 0.11, b: 0.11 }, hex: '#B91C1C' },
+];
+
+const PEN_COLORS: { label: string; value: RgbColor; hex: string }[] = [
+  { label: 'Merah Revisi', value: { r: 0.72, g: 0.11, b: 0.11 }, hex: '#B91C1C' },
+  { label: 'Hitam', value: { r: 0, g: 0, b: 0 }, hex: '#000000' },
+  { label: 'Biru', value: { r: 0.09, g: 0.35, b: 0.78 }, hex: '#1759C7' },
+  { label: 'Hijau', value: { r: 0.08, g: 0.5, b: 0.24 }, hex: '#15803D' },
+];
+
+const HIGHLIGHT_COLORS: { label: string; value: RgbColor; hex: string }[] = [
+  { label: 'Stabilo Kuning', value: { r: 0.99, g: 0.88, b: 0.1 }, hex: '#FDE047' },
+  { label: 'Stabilo Hijau', value: { r: 0.52, g: 0.94, b: 0.56 }, hex: '#86EFAC' },
+  { label: 'Stabilo Pink Revisi', value: { r: 0.98, g: 0.65, b: 0.82 }, hex: '#F9A8D4' },
+  { label: 'Stabilo Biru Muda', value: { r: 0.49, g: 0.83, b: 0.99 }, hex: '#7DD3FC' },
+];
+
+const PEN_SIZES: { label: string; width: number; dotPx: number }[] = [
+  { label: 'Tipis (1.5pt)', width: 1.5, dotPx: 4 },
+  { label: 'Sedang (3pt)', width: 3, dotPx: 7 },
+  { label: 'Tebal (5pt)', width: 5, dotPx: 10 },
+  { label: 'Ekstra (8pt)', width: 8, dotPx: 13 },
+];
+
+const HIGHLIGHT_SIZES: { label: string; width: number; dotPx: number }[] = [
+  { label: 'Kecil (10pt)', width: 10, dotPx: 8 },
+  { label: 'Standar Teks (14pt)', width: 14, dotPx: 11 },
+  { label: 'Besar (20pt)', width: 20, dotPx: 14 },
+  { label: 'Blok Paragraf (28pt)', width: 28, dotPx: 17 },
 ];
 
 function getCssFontFamily(family: DetectedFontFamily): string {
@@ -151,6 +186,20 @@ function cloneOverlaysMap(
   return cloned;
 }
 
+function cloneDrawingsMap(
+  map: Record<number, DrawStroke[]>
+): Record<number, DrawStroke[]> {
+  const cloned: Record<number, DrawStroke[]> = {};
+  for (const [pageKey, strokes] of Object.entries(map)) {
+    cloned[Number(pageKey)] = strokes.map((s) => ({
+      ...s,
+      color: { ...s.color },
+      points: s.points.map((p) => ({ ...p })),
+    }));
+  }
+  return cloned;
+}
+
 export default function PdfEditorWorkspace({
   file,
   onResetFile,
@@ -163,6 +212,7 @@ export default function PdfEditorWorkspace({
   const pendingSelectionRef = useRef<{ start: number; end: number } | null>(null);
 
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
+  const [activeViewport, setActiveViewport] = useState<PageViewport | null>(null);
   const [originalBuffer, setOriginalBuffer] = useState<ArrayBuffer | null>(null);
   const [numPages, setNumPages] = useState<number>(0);
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -171,6 +221,7 @@ export default function PdfEditorWorkspace({
 
   const [pagesOverlays, setPagesOverlays] = useState<Record<number, TextItemOverlay[]>>({});
   const [pageRotations, setPageRotations] = useState<Record<number, number>>({});
+  const [pageDrawings, setPageDrawings] = useState<Record<number, DrawStroke[]>>({});
 
   // Undo & Redo History Stacks
   const [pastHistory, setPastHistory] = useState<EditorSnapshot[]>([]);
@@ -178,12 +229,27 @@ export default function PdfEditorWorkspace({
 
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [isAddTextMode, setIsAddTextMode] = useState<boolean>(false);
+
+  // State Mode Draw (Pen vs Highlight Stabilo)
+  const [isDrawMode, setIsDrawMode] = useState<boolean>(false);
+  const [drawTool, setDrawTool] = useState<DrawToolType>('pen');
+  const [penColor, setPenColor] = useState<{ value: RgbColor; hex: string }>({
+    value: PEN_COLORS[0].value,
+    hex: PEN_COLORS[0].hex,
+  });
+  const [highlightColor, setHighlightColor] = useState<{ value: RgbColor; hex: string }>({
+    value: HIGHLIGHT_COLORS[0].value,
+    hex: HIGHLIGHT_COLORS[0].hex,
+  });
+  const [penThickness, setPenThickness] = useState<number>(3);
+  const [highlightThickness, setHighlightThickness] = useState<number>(14);
+  const [currentStroke, setCurrentStroke] = useState<DrawStroke | null>(null);
+
   const [selectionRange, setSelectionRange] = useState<{ start: number; end: number }>({
     start: 0,
     end: 0,
   });
 
-  // Dragging state untuk memindahkan posisi kotak teks (default maupun Add Text)
   const [draggingState, setDraggingState] = useState<{
     itemId: string;
     startMouseX: number;
@@ -215,6 +281,7 @@ export default function PdfEditorWorkspace({
         setPastHistory([]);
         setFutureHistory([]);
         setPageRotations({});
+        setPageDrawings({});
       }
     }
     initPdf();
@@ -245,13 +312,13 @@ export default function PdfEditorWorkspace({
         const viewport = page.getViewport({ scale, rotation: totalRotation });
 
         if (!isCancelled) {
+          setActiveViewport(viewport);
           setPagesOverlays((prev) => {
             const existing = prev[currentPage];
             if (!existing) {
               return { ...prev, [currentPage]: extracted };
             }
 
-            // Pertahankan perubahan teks bawaan (isi, gaya, maupun posisi baru jika digeser)
             const merged = extracted.map((newItem) => {
               const oldItem = existing.find((o) => o.id === newItem.id);
               if (oldItem && oldItem.isEdited) {
@@ -279,7 +346,6 @@ export default function PdfEditorWorkspace({
               return newItem;
             });
 
-            // Pertahankan kotak Add Text milik user
             const addedItems = existing
               .filter((o) => o.isAdded)
               .map((added) => {
@@ -324,10 +390,11 @@ export default function PdfEditorWorkspace({
       {
         pagesOverlays: cloneOverlaysMap(pagesOverlays),
         pageRotations: { ...pageRotations },
+        pageDrawings: cloneDrawingsMap(pageDrawings),
       },
     ]);
     setFutureHistory([]);
-  }, [pagesOverlays, pageRotations]);
+  }, [pagesOverlays, pageRotations, pageDrawings]);
 
   const handleUndo = useCallback(() => {
     if (pastHistory.length === 0) return;
@@ -335,14 +402,16 @@ export default function PdfEditorWorkspace({
     const currentSnapshot: EditorSnapshot = {
       pagesOverlays: cloneOverlaysMap(pagesOverlays),
       pageRotations: { ...pageRotations },
+      pageDrawings: cloneDrawingsMap(pageDrawings),
     };
 
     setPastHistory((prev) => prev.slice(0, -1));
     setFutureHistory((prev) => [currentSnapshot, ...prev]);
     setPagesOverlays(previous.pagesOverlays);
     setPageRotations(previous.pageRotations);
+    setPageDrawings(previous.pageDrawings);
     setActiveItemId(null);
-  }, [pastHistory, pagesOverlays, pageRotations]);
+  }, [pastHistory, pagesOverlays, pageRotations, pageDrawings]);
 
   const handleRedo = useCallback(() => {
     if (futureHistory.length === 0) return;
@@ -350,19 +419,22 @@ export default function PdfEditorWorkspace({
     const currentSnapshot: EditorSnapshot = {
       pagesOverlays: cloneOverlaysMap(pagesOverlays),
       pageRotations: { ...pageRotations },
+      pageDrawings: cloneDrawingsMap(pageDrawings),
     };
 
     setFutureHistory((prev) => prev.slice(1));
     setPastHistory((prev) => [...prev, currentSnapshot]);
     setPagesOverlays(next.pagesOverlays);
     setPageRotations(next.pageRotations);
+    setPageDrawings(next.pageDrawings);
     setActiveItemId(null);
-  }, [futureHistory, pagesOverlays, pageRotations]);
+  }, [futureHistory, pagesOverlays, pageRotations, pageDrawings]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isAddTextMode) {
-        setIsAddTextMode(false);
+      if (e.key === 'Escape') {
+        if (isAddTextMode) setIsAddTextMode(false);
+        if (isDrawMode) setIsDrawMode(false);
         return;
       }
       if (activeItemId) return;
@@ -377,9 +449,75 @@ export default function PdfEditorWorkspace({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeItemId, isAddTextMode, handleUndo, handleRedo]);
+  }, [activeItemId, isAddTextMode, isDrawMode, handleUndo, handleRedo]);
 
-  // Handler mouse move & mouse up untuk menggeser (drag) teks bawaan maupun Add Text
+  // --- LOGIKA DRAW: PEN & HIGHLIGHT STABILO ---
+  const getPdfPointFromPointer = (clientX: number, clientY: number) => {
+    if (!overlayContainerRef.current || !activeViewport) return null;
+    const rect = overlayContainerRef.current.getBoundingClientRect();
+    const screenX = Math.max(0, Math.min(clientX - rect.left, rect.width));
+    const screenY = Math.max(0, Math.min(clientY - rect.top, rect.height));
+    const [pdfX, pdfY] = activeViewport.convertToPdfPoint(screenX, screenY);
+    return { x: pdfX, y: pdfY };
+  };
+
+  const handleDrawPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!isDrawMode) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+
+    const pt = getPdfPointFromPointer(e.clientX, e.clientY);
+    if (!pt) return;
+
+    const activeColor = drawTool === 'highlight' ? highlightColor.value : penColor.value;
+    const activeWidth = drawTool === 'highlight' ? highlightThickness : penThickness;
+    const activeOpacity = drawTool === 'highlight' ? 0.38 : 1;
+
+    setCurrentStroke({
+      id: `stroke-${currentPage}-${Date.now()}`,
+      pageIndex: currentPage - 1,
+      tool: drawTool,
+      points: [pt],
+      color: activeColor,
+      strokeWidth: activeWidth,
+      opacity: activeOpacity,
+    });
+  };
+
+  const handleDrawPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!isDrawMode || !currentStroke) return;
+    const pt = getPdfPointFromPointer(e.clientX, e.clientY);
+    if (!pt) return;
+
+    setCurrentStroke((prev) =>
+      prev ? { ...prev, points: [...prev.points, pt] } : null
+    );
+  };
+
+  const handleDrawPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!isDrawMode || !currentStroke) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+
+    pushHistory();
+    setPageDrawings((prev) => ({
+      ...prev,
+      [currentPage]: [...(prev[currentPage] || []), currentStroke],
+    }));
+    setCurrentStroke(null);
+  };
+
+  const handleClearPageDrawings = () => {
+    if ((pageDrawings[currentPage] || []).length === 0) return;
+    pushHistory();
+    setPageDrawings((prev) => ({
+      ...prev,
+      [currentPage]: [],
+    }));
+  };
+
+  // Handler mouse move & mouse up untuk menggeser (drag) teks
   useEffect(() => {
     if (!draggingState || !pdfDoc) return;
 
@@ -547,7 +685,6 @@ export default function PdfEditorWorkspace({
     setSelectionRange({ start: 0, end: initialText.length });
   };
 
-  // Hapus item (untuk Add Text dihapus dari daftar; untuk teks bawaan dikosongkan agar ditutup whiteout)
   const handleDeleteItem = (targetItem: TextItemOverlay) => {
     pushHistory();
     if (targetItem.isAdded) {
@@ -614,6 +751,7 @@ export default function PdfEditorWorkspace({
   };
 
   const currentOverlays = pagesOverlays[currentPage] || [];
+  const currentDrawings = pageDrawings[currentPage] || [];
   const activeItem = currentOverlays.find((item) => item.id === activeItemId) || null;
 
   useEffect(() => {
@@ -687,6 +825,7 @@ export default function PdfEditorWorkspace({
     pushHistory();
     setActiveItemId(null);
     setPageRotations({});
+    setPageDrawings({});
     if (pdfDoc && canvasRef.current) {
       renderPageAndExtractText(pdfDoc, currentPage, canvasRef.current, scale, 0).then(
         (freshOverlays) => {
@@ -701,11 +840,15 @@ export default function PdfEditorWorkspace({
     setIsExporting(true);
     try {
       const allEditedItems = Object.values(pagesOverlays).flat();
-      const totalChanges = allEditedItems.filter((i) => i.isEdited).length;
+      const allDrawings = Object.values(pageDrawings).flat();
+      const totalChanges =
+        allEditedItems.filter((i) => i.isEdited).length + allDrawings.length;
+
       const pdfBytes = await exportEditedPdf(
         originalBuffer,
         allEditedItems,
-        pageRotations
+        pageRotations,
+        allDrawings
       );
 
       const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
@@ -720,15 +863,74 @@ export default function PdfEditorWorkspace({
     }
   };
 
-  const editedCount = Object.values(pagesOverlays)
+  const totalTextEdits = Object.values(pagesOverlays)
     .flat()
     .filter((i) => i.isEdited).length;
+  const totalStrokesCount = Object.values(pageDrawings).flat().length;
+  const totalChangesCount = totalTextEdits + totalStrokesCount;
 
   const activeStyle = activeItem
     ? getStyleAtSelection(activeItem.segments, selectionRange.start, selectionRange.end)
     : null;
 
   const hasTextSelection = selectionRange.start !== selectionRange.end;
+
+  // Konversi titik PDF ke koordinat layar untuk SVG polyline
+  const renderStrokeSvg = (stroke: DrawStroke) => {
+    if (!activeViewport || stroke.points.length === 0) return null;
+
+    const screenPoints = stroke.points.map((pt) => {
+      const [sx, sy] = activeViewport.convertToViewportPoint(pt.x, pt.y);
+      return { x: sx, y: sy };
+    });
+
+    const cssColor = `rgb(${Math.round(stroke.color.r * 255)}, ${Math.round(
+      stroke.color.g * 255
+    )}, ${Math.round(stroke.color.b * 255)})`;
+
+    const scaledWidth = stroke.strokeWidth * scale;
+
+    if (screenPoints.length === 1) {
+      if (stroke.tool === 'highlight') {
+        return (
+          <rect
+            key={stroke.id}
+            x={screenPoints[0].x - scaledWidth / 2}
+            y={screenPoints[0].y - scaledWidth / 2}
+            width={scaledWidth}
+            height={scaledWidth}
+            fill={cssColor}
+            fillOpacity={stroke.opacity}
+          />
+        );
+      }
+      return (
+        <circle
+          key={stroke.id}
+          cx={screenPoints[0].x}
+          cy={screenPoints[0].y}
+          r={scaledWidth / 2}
+          fill={cssColor}
+          fillOpacity={stroke.opacity}
+        />
+      );
+    }
+
+    const pointsAttr = screenPoints.map((p) => `${p.x},${p.y}`).join(' ');
+
+    return (
+      <polyline
+        key={stroke.id}
+        points={pointsAttr}
+        fill="none"
+        stroke={cssColor}
+        strokeWidth={scaledWidth}
+        strokeOpacity={stroke.opacity}
+        strokeLinecap={stroke.tool === 'highlight' ? 'butt' : 'round'}
+        strokeLinejoin={stroke.tool === 'highlight' ? 'bevel' : 'round'}
+      />
+    );
+  };
 
   return (
     <div className="flex flex-col h-screen bg-slate-100">
@@ -749,9 +951,9 @@ export default function PdfEditorWorkspace({
           <span className="text-sm font-semibold text-slate-800 truncate max-w-[160px]">
             {file.name}
           </span>
-          {editedCount > 0 && (
+          {totalChangesCount > 0 && (
             <span className="hidden sm:inline-block text-xs bg-red-100 text-red-800 px-2.5 py-0.5 rounded-full font-semibold">
-              {editedCount} diubah
+              {totalChangesCount} diubah
             </span>
           )}
         </div>
@@ -866,7 +1068,7 @@ export default function PdfEditorWorkspace({
 
           <button
             onClick={handleResetAll}
-            disabled={editedCount === 0 && Object.keys(pageRotations).length === 0}
+            disabled={totalChangesCount === 0 && Object.keys(pageRotations).length === 0}
             className="flex items-center gap-1 px-2.5 py-1.5 text-xs sm:text-sm font-medium text-slate-700 hover:text-red-700 hover:bg-red-50 disabled:opacity-40 rounded-lg transition"
             title="Reset seluruh perubahan ke dokumen asli"
           >
@@ -889,16 +1091,18 @@ export default function PdfEditorWorkspace({
         </div>
       </header>
 
-      {/* Text Formatting & Add Text Toolbar */}
+      {/* Secondary Toolbar: Add Text, Draw (Pen / Highlight Stabilo), & Text Formatting */}
       <div
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-center gap-3 z-20 min-h-[46px]"
+        className="bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-center gap-2.5 z-20 min-h-[46px]"
       >
+        {/* Tombol Mode: + Add Text */}
         <button
           type="button"
           onClick={() => {
             setIsAddTextMode((prev) => !prev);
+            setIsDrawMode(false);
             setActiveItemId(null);
           }}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
@@ -912,9 +1116,156 @@ export default function PdfEditorWorkspace({
           {isAddTextMode ? 'Klik Area PDF...' : '+ Add Text'}
         </button>
 
+        {/* Tombol Mode: Draw (Coret-coret / Stabilo) */}
+        <button
+          type="button"
+          onClick={() => {
+            setIsDrawMode((prev) => !prev);
+            setIsAddTextMode(false);
+            setActiveItemId(null);
+          }}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+            isDrawMode
+              ? 'bg-red-700 text-white border-red-700 shadow-xs'
+              : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200'
+          }`}
+          title="Aktifkan mode coret-coret atau stabilo highlight revisi"
+        >
+          <PenTool className="w-3.5 h-3.5" />
+          {isDrawMode ? 'Selesai Draw' : 'Draw'}
+        </button>
+
         <div className="h-5 w-[1px] bg-slate-300" />
 
-        {activeItem && activeStyle ? (
+        {/* KONTROL KHUSUS MODE DRAW (Pen vs Highlight Stabilo, Warna, Ketebalan) */}
+        {isDrawMode ? (
+          <>
+            {/* Pilihan Jenis Draw: Pen vs Highlight Stabilo */}
+            <div
+              className="flex items-center bg-slate-100 border border-slate-300 rounded-md p-0.5"
+              role="group"
+              aria-label="Jenis Alat Gambar"
+            >
+              <button
+                type="button"
+                onClick={() => setDrawTool('pen')}
+                className={`flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded transition cursor-pointer ${
+                  drawTool === 'pen'
+                    ? 'bg-red-700 text-white shadow-2xs'
+                    : 'text-slate-700 hover:bg-white hover:text-red-700'
+                }`}
+                title="Pena biasa untuk coret-coret atau tanda tangan"
+              >
+                <PenTool className="w-3 h-3" />
+                Pen
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDrawTool('highlight')}
+                className={`flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded transition cursor-pointer ${
+                  drawTool === 'highlight'
+                    ? 'bg-red-700 text-white shadow-2xs'
+                    : 'text-slate-700 hover:bg-white hover:text-red-700'
+                }`}
+                title="Stabilo transparan untuk menandai revisi"
+              >
+                <Highlighter className="w-3 h-3" />
+                Highlight
+              </button>
+            </div>
+
+            <div className="h-4 w-[1px] bg-slate-300" />
+
+            {/* Pilihan Warna Draw */}
+            <div className="flex items-center gap-1.5">
+              {(drawTool === 'highlight' ? HIGHLIGHT_COLORS : PEN_COLORS).map((c) => {
+                const currentHex =
+                  drawTool === 'highlight' ? highlightColor.hex : penColor.hex;
+                const isSelectedColor = currentHex === c.hex;
+
+                return (
+                  <button
+                    key={c.label}
+                    type="button"
+                    onClick={() => {
+                      if (drawTool === 'highlight') {
+                        setHighlightColor({ value: c.value, hex: c.hex });
+                      } else {
+                        setPenColor({ value: c.value, hex: c.hex });
+                      }
+                    }}
+                    style={{ backgroundColor: c.hex }}
+                    className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
+                      isSelectedColor
+                        ? 'ring-2 ring-offset-1 ring-red-700 scale-110 border-white'
+                        : 'border-slate-300 hover:scale-105'
+                    }`}
+                    title={c.label}
+                  />
+                );
+              })}
+            </div>
+
+            <div className="h-4 w-[1px] bg-slate-300" />
+
+            {/* Pilihan Ukuran Tebal Garis */}
+            <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-md px-1.5 py-1">
+              {(drawTool === 'highlight' ? HIGHLIGHT_SIZES : PEN_SIZES).map((sz) => {
+                const currentSize =
+                  drawTool === 'highlight' ? highlightThickness : penThickness;
+                const isSelectedSize = currentSize === sz.width;
+
+                return (
+                  <button
+                    key={sz.label}
+                    type="button"
+                    onClick={() => {
+                      if (drawTool === 'highlight') {
+                        setHighlightThickness(sz.width);
+                      } else {
+                        setPenThickness(sz.width);
+                      }
+                    }}
+                    className={`w-6 h-6 rounded flex items-center justify-center transition cursor-pointer ${
+                      isSelectedSize
+                        ? 'bg-red-100 ring-1 ring-red-700'
+                        : 'hover:bg-white'
+                    }`}
+                    title={sz.label}
+                  >
+                    <span
+                      style={{
+                        width: `${sz.dotPx}px`,
+                        height: `${sz.dotPx}px`,
+                        backgroundColor:
+                          drawTool === 'highlight' ? highlightColor.hex : penColor.hex,
+                      }}
+                      className="rounded-full block border border-slate-400/40"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Tombol Bersihkan Coretan Halaman Ini */}
+            {currentDrawings.length > 0 && (
+              <>
+                <div className="h-4 w-[1px] bg-slate-300" />
+                <button
+                  type="button"
+                  onClick={handleClearPageDrawings}
+                  className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
+                  title="Hapus semua coretan di halaman ini"
+                >
+                  <Eraser className="w-3.5 h-3.5" />
+                  Hapus Coretan
+                </button>
+              </>
+            )}
+          </>
+        ) : activeItem && activeStyle ? (
+          /* KONTROL PEMFORMATAN TEKS SAAT KOTAK TEKS DIPILIH */
           <>
             <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
               {hasTextSelection ? 'Target: Teks Diblok' : 'Target: Seluruh Baris'}
@@ -1046,7 +1397,7 @@ export default function PdfEditorWorkspace({
               })}
             </div>
 
-            {/* Tombol Hapus tersedia untuk SEMUA teks (Teks Bawaan maupun Add Text) */}
+            {/* Tombol Hapus Teks */}
             <div className="h-4 w-[1px] bg-slate-300" />
             <button
               type="button"
@@ -1060,11 +1411,13 @@ export default function PdfEditorWorkspace({
           </>
         ) : isAddTextMode ? (
           <span className="text-xs font-medium text-red-800">
-            Klik di area mana pun pada halaman PDF (termasuk di samping teks yang sudah ada) untuk menyisipkan teks baru. Tekan <strong>Esc</strong> untuk batal.
+            Klik di area mana pun pada halaman PDF untuk menyisipkan teks baru. Tekan{' '}
+            <strong>Esc</strong> untuk batal.
           </span>
         ) : (
           <span className="text-xs text-red-900">
-            Klik teks untuk mengedit, menggeser, atau menghapusnya, atau klik <strong>+ Add Text</strong> untuk menambah teks baru.
+            Klik teks untuk mengedit, atau gunakan <strong>+ Add Text</strong> &{' '}
+            <strong>Draw</strong> (Pen / Stabilo Highlight).
           </span>
         )}
       </div>
@@ -1101,7 +1454,7 @@ export default function PdfEditorWorkspace({
 
           {/* Layer 2: Overlay Kotak Teks Interaktif */}
           <div className="absolute inset-0">
-            {/* Layer 2A: Whiteout penutup di posisi ASLI untuk teks bawaan yang sudah digeser/dihapus */}
+            {/* Layer 2A: Whiteout penutup di posisi ASLI untuk teks bawaan yang digeser/dihapus */}
             {currentOverlays.map((item) => {
               if (item.isAdded || !item.isEdited) return null;
               const isMoved =
@@ -1115,7 +1468,6 @@ export default function PdfEditorWorkspace({
                 item.backgroundColor.g * 255
               )}, ${Math.round(item.backgroundColor.b * 255)})`;
 
-              // Hitung posisi layar kotak penutup asal berdasarkan selisih pergeseran
               const dxScreen = (item.pdfRect.x - item.originalPdfRect.x) * scale;
               const dyScreen = -(item.pdfRect.y - item.originalPdfRect.y) * scale;
 
@@ -1135,7 +1487,7 @@ export default function PdfEditorWorkspace({
               );
             })}
 
-            {/* Layer 2B: Kotak Teks Aktif (Bawaan & Add Text) */}
+            {/* Layer 2B: Kotak Teks Aktif */}
             {currentOverlays.map((item) => {
               const isSelected = activeItemId === item.id;
               const isDeleted =
@@ -1143,7 +1495,6 @@ export default function PdfEditorWorkspace({
                 item.isEdited &&
                 item.segments.every((s) => s.text === '');
 
-              // Jika teks bawaan sudah dihapus dan tidak sedang dipilih, sembunyikan kotaknya
               if (isDeleted && !isSelected) return null;
 
               const bgRgb = `rgb(${Math.round(item.backgroundColor.r * 255)}, ${Math.round(
@@ -1184,6 +1535,7 @@ export default function PdfEditorWorkspace({
                   key={item.id}
                   onClick={(e) => {
                     e.stopPropagation();
+                    if (isDrawMode) return;
                     if (isAddTextMode) {
                       handleAddTextAtPosition(e.clientX, e.clientY, item.screenRect.y);
                       return;
@@ -1213,7 +1565,11 @@ export default function PdfEditorWorkspace({
                         : 'transparent',
                   }}
                   className={`group flex items-center transition-colors ${
-                    isAddTextMode ? 'cursor-crosshair' : 'cursor-text'
+                    isDrawMode
+                      ? 'pointer-events-none'
+                      : isAddTextMode
+                      ? 'cursor-crosshair'
+                      : 'cursor-text'
                   } ${
                     isSelected
                       ? 'ring-2 ring-red-700 z-20 pr-1 bg-white/90'
@@ -1222,7 +1578,6 @@ export default function PdfEditorWorkspace({
                       : 'hover:ring-1 hover:ring-red-500 hover:bg-red-500/10'
                   }`}
                 >
-                  {/* 1. Konten Teks (Selalu rata kiri di koordinat X eksak) */}
                   {isSelected ? (
                     <div
                       ref={editableRef}
@@ -1254,7 +1609,6 @@ export default function PdfEditorWorkspace({
                     )
                   )}
 
-                  {/* 2. Handle geser posisi (drag) di SEBELAH KANAN untuk SEMUA teks */}
                   {isSelected && (
                     <span
                       onMouseDown={(e) => {
@@ -1279,6 +1633,25 @@ export default function PdfEditorWorkspace({
               );
             })}
           </div>
+
+          {/* Layer 3: SVG Vector Drawing Layer (Pen & Highlight Stabilo) */}
+          <svg
+            onPointerDown={handleDrawPointerDown}
+            onPointerMove={handleDrawPointerMove}
+            onPointerUp={handleDrawPointerUp}
+            onClick={(e) => {
+              if (isDrawMode) e.stopPropagation();
+            }}
+            style={{ touchAction: isDrawMode ? 'none' : 'auto' }}
+            className={`absolute inset-0 w-full h-full ${
+              isDrawMode
+                ? 'pointer-events-auto cursor-crosshair z-25'
+                : 'pointer-events-none z-15'
+            }`}
+          >
+            {currentDrawings.map((stroke) => renderStrokeSvg(stroke))}
+            {currentStroke && renderStrokeSvg(currentStroke)}
+          </svg>
         </div>
       </main>
     </div>
