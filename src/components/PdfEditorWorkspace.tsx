@@ -29,6 +29,7 @@ import {
   Crop,
   Check,
   X,
+  Signature,
 } from 'lucide-react';
 import {
   DetectedFontFamily,
@@ -51,6 +52,7 @@ import {
   cropPngDataUrl,
   normalizeImageFileToPng,
 } from '@/lib/imageUtils';
+import SignatureModal from '@/components/SignatureModal';
 
 interface PdfEditorWorkspaceProps {
   file: File;
@@ -257,6 +259,7 @@ export default function PdfEditorWorkspace({
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [activeImageId, setActiveImageId] = useState<string | null>(null);
   const [isAddTextMode, setIsAddTextMode] = useState<boolean>(false);
+  const [isSignatureModalOpen, setIsSignatureModalOpen] = useState<boolean>(false);
 
   // State Mode Draw (Pen vs Highlight Stabilo)
   const [isDrawMode, setIsDrawMode] = useState<boolean>(false);
@@ -273,7 +276,7 @@ export default function PdfEditorWorkspace({
   const [highlightThickness, setHighlightThickness] = useState<number>(14);
   const [currentStroke, setCurrentStroke] = useState<DrawStroke | null>(null);
 
-  // State Drag & Resize Gambar
+  // State Drag & Resize Gambar / Tanda Tangan
   const [imageTransformState, setImageTransformState] = useState<{
     imageId: string;
     mode: 'drag' | 'resize';
@@ -364,7 +367,6 @@ export default function PdfEditorWorkspace({
         if (!isCancelled) {
           setActiveViewport(viewport);
 
-          // Sinkronkan ukuran layar gambar jika scale/rotasi berubah
           setPageImages((prev) => {
             const imgs = prev[currentPage];
             if (!imgs || imgs.length === 0) return prev;
@@ -517,6 +519,10 @@ export default function PdfEditorWorkspace({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (isSignatureModalOpen) {
+          setIsSignatureModalOpen(false);
+          return;
+        }
         if (croppingImage) {
           setCroppingImage(null);
           return;
@@ -526,7 +532,7 @@ export default function PdfEditorWorkspace({
         setActiveImageId(null);
         return;
       }
-      if (activeItemId || croppingImage) return;
+      if (activeItemId || croppingImage || isSignatureModalOpen) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -538,19 +544,23 @@ export default function PdfEditorWorkspace({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeItemId, isAddTextMode, isDrawMode, croppingImage, handleUndo, handleRedo]);
+  }, [
+    activeItemId,
+    isAddTextMode,
+    isDrawMode,
+    croppingImage,
+    isSignatureModalOpen,
+    handleUndo,
+    handleRedo,
+  ]);
 
-  // --- LOGIKA IMAGE: TAMBAH, GESER (DRAG), UBAH UKURAN (RESIZE), CROP & HAPUS ---
-  const handleImageFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFile = e.target.files?.[0];
-    e.target.value = '';
-    if (!selectedFile || !activeViewport) return;
+  // --- HELPER MENEMPELKAN PNG (GAMBAR MAUPUN TANDA TANGAN) KE HALAMAN ---
+  const placePngOverlayOnPage = useCallback(
+    (dataUrl: string, naturalWidth: number, naturalHeight: number, maxPdfWidth = 170) => {
+      if (!activeViewport) return;
 
-    try {
-      const { dataUrl, width, height } = await normalizeImageFileToPng(selectedFile);
-      const maxPdfWidth = 170;
-      const ratio = height / width;
-      const pdfWidth = Math.min(width, maxPdfWidth);
+      const ratio = naturalHeight / naturalWidth;
+      const pdfWidth = Math.min(naturalWidth, maxPdfWidth);
       const pdfHeight = pdfWidth * ratio;
 
       const screenWidth = pdfWidth * scale;
@@ -592,6 +602,19 @@ export default function PdfEditorWorkspace({
       setIsDrawMode(false);
       setActiveItemId(null);
       setActiveImageId(newImageId);
+    },
+    [activeViewport, currentPage, pushHistory, scale]
+  );
+
+  // --- LOGIKA IMAGE: TAMBAH, GESER (DRAG), UBAH UKURAN (RESIZE), CROP & HAPUS ---
+  const handleImageFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFile = e.target.files?.[0];
+    e.target.value = '';
+    if (!selectedFile) return;
+
+    try {
+      const { dataUrl, width, height } = await normalizeImageFileToPng(selectedFile);
+      placePngOverlayOnPage(dataUrl, width, height, 170);
     } catch (err) {
       console.error('Gagal memuat gambar:', err);
       alert('Gagal memuat file gambar. Pastikan format berupa PNG, JPG, atau WebP.');
@@ -1165,7 +1188,6 @@ export default function PdfEditorWorkspace({
 
   const hasTextSelection = selectionRange.start !== selectionRange.end;
 
-  // Konversi titik PDF ke koordinat layar untuk SVG polyline
   const renderStrokeSvg = (stroke: DrawStroke) => {
     if (!activeViewport || stroke.points.length === 0) return null;
 
@@ -1392,13 +1414,13 @@ export default function PdfEditorWorkspace({
         </div>
       </header>
 
-      {/* Secondary Toolbar: + Text, Draw, + Image & Contextual Controls */}
+      {/* Secondary Toolbar: Text, Draw, Image, Signature & Contextual Controls */}
       <div
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => e.stopPropagation()}
         className="bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-center gap-2.5 z-20 min-h-[46px]"
       >
-        {/* Tombol Mode: + Text */}
+        {/* Tombol Mode: Text */}
         <button
           type="button"
           onClick={() => {
@@ -1415,7 +1437,7 @@ export default function PdfEditorWorkspace({
           title="Klik lalu ketuk di mana saja pada dokumen untuk menambah teks baru"
         >
           <Type className="w-3.5 h-3.5" />
-          {isAddTextMode ? 'Batal' : '+ Text'}
+          {isAddTextMode ? 'Batal' : 'Text'}
         </button>
 
         {/* Tombol Mode: Draw (Coret-coret / Stabilo) */}
@@ -1448,10 +1470,26 @@ export default function PdfEditorWorkspace({
             imageInputRef.current?.click();
           }}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
-          title="Sisipkan gambar atau tanda tangan (PNG/JPG/WebP)"
+          title="Sisipkan gambar (PNG/JPG/WebP)"
         >
           <ImagePlus className="w-3.5 h-3.5" />
-          + Image
+          Image
+        </button>
+
+        {/* Tombol Tanda Tangan: Signature */}
+        <button
+          type="button"
+          onClick={() => {
+            setIsAddTextMode(false);
+            setIsDrawMode(false);
+            setActiveItemId(null);
+            setIsSignatureModalOpen(true);
+          }}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
+          title="Buat atau tempel tanda tangan digital"
+        >
+          <Signature className="w-3.5 h-3.5" />
+          Signature
         </button>
 
         <div className="h-5 w-[1px] bg-slate-300" />
@@ -1577,10 +1615,10 @@ export default function PdfEditorWorkspace({
             )}
           </>
         ) : activeImage ? (
-          /* KONTROL KHUSUS SAAT GAMBAR DIPILIH (Crop & Hapus) */
+          /* KONTROL KHUSUS SAAT GAMBAR / TANDA TANGAN DIPILIH */
           <>
             <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
-              Seret gambar untuk memindah · Tarik sudut kanan bawah untuk ukuran
+              Seret untuk memindah · Tarik sudut kanan bawah untuk ukuran
             </span>
 
             <button
@@ -1590,14 +1628,14 @@ export default function PdfEditorWorkspace({
               title="Potong (Crop) bagian gambar"
             >
               <Crop className="w-3.5 h-3.5" />
-              Crop Gambar
+              Crop
             </button>
 
             <button
               type="button"
               onClick={() => handleDeleteImage(activeImage.id)}
               className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
-              title="Hapus gambar ini"
+              title="Hapus elemen ini"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Hapus
@@ -1749,8 +1787,8 @@ export default function PdfEditorWorkspace({
           </span>
         ) : (
           <span className="text-xs text-red-900">
-            Ketuk teks untuk mengedit, atau gunakan <strong>+ Text</strong>,{' '}
-            <strong>Draw</strong> & <strong>+ Image</strong>.
+            Ketuk teks untuk mengedit, atau gunakan <strong>Text</strong>,{' '}
+            <strong>Draw</strong>, <strong>Image</strong> & <strong>Signature</strong>.
           </span>
         )}
       </div>
@@ -1788,7 +1826,6 @@ export default function PdfEditorWorkspace({
 
           {/* Layer 2: Overlay Kotak Teks Interaktif */}
           <div className="absolute inset-0">
-            {/* Layer 2A: Whiteout penutup di posisi ASLI untuk teks bawaan yang digeser/dihapus */}
             {currentOverlays.map((item) => {
               if (item.isAdded || !item.isEdited) return null;
               const isMoved =
@@ -1821,7 +1858,6 @@ export default function PdfEditorWorkspace({
               );
             })}
 
-            {/* Layer 2B: Kotak Teks Aktif */}
             {currentOverlays.map((item) => {
               const isSelected = activeItemId === item.id;
               const isDeleted =
@@ -1969,7 +2005,7 @@ export default function PdfEditorWorkspace({
             })}
           </div>
 
-          {/* Layer 3: Overlay Gambar (Add Image: Drag, Resize & Crop) */}
+          {/* Layer 3: Overlay Gambar & Tanda Tangan (Drag, Resize & Crop) */}
           <div className="absolute inset-0 pointer-events-none">
             {currentImages.map((img) => {
               const isImgSelected = activeImageId === img.id;
@@ -2042,7 +2078,7 @@ export default function PdfEditorWorkspace({
                         });
                       }}
                       className="absolute -bottom-2 -right-2 w-4 h-4 bg-red-700 border-2 border-white rounded-xs shadow cursor-nwse-resize"
-                      title="Tarik untuk mengubah ukuran gambar"
+                      title="Tarik untuk mengubah ukuran"
                     />
                   )}
                 </div>
@@ -2071,6 +2107,15 @@ export default function PdfEditorWorkspace({
         </div>
       </main>
 
+      {/* Modal Tanda Tangan Digital (Signature Pad) */}
+      <SignatureModal
+        isOpen={isSignatureModalOpen}
+        onClose={() => setIsSignatureModalOpen(false)}
+        onApplySignature={(dataUrl, width, height) => {
+          placePngOverlayOnPage(dataUrl, width, height, 140);
+        }}
+      />
+
       {/* Modal Potong Gambar (Crop Image) */}
       {croppingImage && (
         <div
@@ -2095,7 +2140,6 @@ export default function PdfEditorWorkspace({
               </button>
             </div>
 
-            {/* Pratinjau Area Crop */}
             <div className="relative mx-auto bg-slate-100 border border-slate-300 rounded-lg overflow-hidden max-h-[280px] flex items-center justify-center">
               <div className="relative inline-block">
                 <img
@@ -2115,7 +2159,6 @@ export default function PdfEditorWorkspace({
               </div>
             </div>
 
-            {/* Slider Pengatur Batas Potong */}
             <div className="grid grid-cols-2 gap-3 text-xs">
               <label className="flex flex-col gap-1 font-medium text-slate-700">
                 Batas Kiri ({Math.round(cropBox.x * 100)}%)
