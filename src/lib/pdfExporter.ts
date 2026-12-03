@@ -6,14 +6,20 @@ import {
   degrees,
   LineCapStyle,
 } from 'pdf-lib';
-import { DrawStroke, ImageOverlay, TextItemOverlay } from '@/types/pdf';
+import {
+  DrawStroke,
+  ImageOverlay,
+  ShapeOverlay,
+  TextItemOverlay,
+} from '@/types/pdf';
 
 export async function exportEditedPdf(
   originalArrayBuffer: ArrayBuffer,
   editedItems: TextItemOverlay[],
   pageRotations: Record<number, number> = {},
   drawings: DrawStroke[] = [],
-  images: ImageOverlay[] = []
+  images: ImageOverlay[] = [],
+  shapes: ShapeOverlay[] = []
 ): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.load(originalArrayBuffer);
   const pages = pdfDoc.getPages();
@@ -45,7 +51,28 @@ export async function exportEditedPdf(
     'mono-bold-italic': await pdfDoc.embedFont(StandardFonts.CourierBoldOblique),
   };
 
-  // 2. Proses edit teks & tambah teks
+  // 2. Proses kotak Whiteout terlebih dahulu agar menutup teks lama di bawahnya
+  for (const shape of shapes) {
+    if (shape.type !== 'whiteout') continue;
+    const page = pages[shape.pageIndex];
+    if (!page) continue;
+
+    const minX = Math.min(shape.startPdf.x, shape.endPdf.x);
+    const minY = Math.min(shape.startPdf.y, shape.endPdf.y);
+    const width = Math.abs(shape.endPdf.x - shape.startPdf.x);
+    const height = Math.abs(shape.endPdf.y - shape.startPdf.y);
+    if (width < 1 || height < 1) continue;
+
+    page.drawRectangle({
+      x: minX,
+      y: minY,
+      width,
+      height,
+      color: rgb(1, 1, 1),
+    });
+  }
+
+  // 3. Proses edit teks & tambah teks
   const modifiedItems = editedItems.filter((item) => item.isEdited);
 
   for (const item of modifiedItems) {
@@ -96,7 +123,124 @@ export async function exportEditedPdf(
     }
   }
 
-  // 3. Tanamkan gambar (Add Image) ke halaman PDF
+  // 4. Gambar bentuk dasar (Kotak, Lingkaran, Garis, Panah, Centang, Silang)
+  for (const shape of shapes) {
+    if (shape.type === 'whiteout') continue;
+    const page = pages[shape.pageIndex];
+    if (!page) continue;
+
+    const color = rgb(shape.color.r, shape.color.g, shape.color.b);
+    const minX = Math.min(shape.startPdf.x, shape.endPdf.x);
+    const minY = Math.min(shape.startPdf.y, shape.endPdf.y);
+    const maxX = Math.max(shape.startPdf.x, shape.endPdf.x);
+    const maxY = Math.max(shape.startPdf.y, shape.endPdf.y);
+    const width = maxX - minX;
+    const height = maxY - minY;
+
+    if (shape.type === 'rect') {
+      page.drawRectangle({
+        x: minX,
+        y: minY,
+        width,
+        height,
+        borderColor: color,
+        borderWidth: shape.strokeWidth,
+      });
+    } else if (shape.type === 'circle') {
+      page.drawEllipse({
+        x: minX + width / 2,
+        y: minY + height / 2,
+        xScale: width / 2,
+        yScale: height / 2,
+        borderColor: color,
+        borderWidth: shape.strokeWidth,
+      });
+    } else if (shape.type === 'line') {
+      page.drawLine({
+        start: { x: shape.startPdf.x, y: shape.startPdf.y },
+        end: { x: shape.endPdf.x, y: shape.endPdf.y },
+        thickness: shape.strokeWidth,
+        color,
+        lineCap: LineCapStyle.Round,
+      });
+    } else if (shape.type === 'arrow') {
+      const dx = shape.endPdf.x - shape.startPdf.x;
+      const dy = shape.endPdf.y - shape.startPdf.y;
+      const angle = Math.atan2(dy, dx);
+      const headLength = Math.max(10, shape.strokeWidth * 3.5);
+      const headAngle = Math.PI / 6;
+
+      page.drawLine({
+        start: { x: shape.startPdf.x, y: shape.startPdf.y },
+        end: { x: shape.endPdf.x, y: shape.endPdf.y },
+        thickness: shape.strokeWidth,
+        color,
+        lineCap: LineCapStyle.Round,
+      });
+
+      page.drawLine({
+        start: { x: shape.endPdf.x, y: shape.endPdf.y },
+        end: {
+          x: shape.endPdf.x - headLength * Math.cos(angle - headAngle),
+          y: shape.endPdf.y - headLength * Math.sin(angle - headAngle),
+        },
+        thickness: shape.strokeWidth,
+        color,
+        lineCap: LineCapStyle.Round,
+      });
+
+      page.drawLine({
+        start: { x: shape.endPdf.x, y: shape.endPdf.y },
+        end: {
+          x: shape.endPdf.x - headLength * Math.cos(angle + headAngle),
+          y: shape.endPdf.y - headLength * Math.sin(angle + headAngle),
+        },
+        thickness: shape.strokeWidth,
+        color,
+        lineCap: LineCapStyle.Round,
+      });
+    } else if (shape.type === 'check') {
+      // Koordinat PDF Y naik ke atas: kiri tengah -> bawah tengah -> kanan atas
+      const p1 = { x: minX + width * 0.18, y: minY + height * 0.48 };
+      const p2 = { x: minX + width * 0.42, y: minY + height * 0.22 };
+      const p3 = { x: minX + width * 0.85, y: minY + height * 0.82 };
+
+      page.drawLine({
+        start: p1,
+        end: p2,
+        thickness: shape.strokeWidth,
+        color,
+        lineCap: LineCapStyle.Round,
+      });
+      page.drawLine({
+        start: p2,
+        end: p3,
+        thickness: shape.strokeWidth,
+        color,
+        lineCap: LineCapStyle.Round,
+      });
+    } else if (shape.type === 'cross') {
+      const padX = width * 0.2;
+      const padY = height * 0.2;
+
+      page.drawLine({
+        start: { x: minX + padX, y: maxY - padY },
+        end: { x: maxX - padX, y: minY + padY },
+        thickness: shape.strokeWidth,
+        color,
+        lineCap: LineCapStyle.Round,
+      });
+      page.drawLine({
+        start: { x: maxX - padX, y: maxY - padY },
+        end: { x: minX + padX, y: minY + padY },
+        thickness: shape.strokeWidth,
+        color,
+        lineCap: LineCapStyle.Round,
+      });
+    }
+  }
+
+  // 5. Tanamkan gambar & tanda tangan ke halaman PDF
   for (const imgItem of images) {
     const page = pages[imgItem.pageIndex];
     if (!page || !imgItem.dataUrl) continue;
@@ -119,7 +263,7 @@ export async function exportEditedPdf(
     });
   }
 
-  // 4. Gambar seluruh coretan (Pen & Highlight Stabilo) ke halaman PDF
+  // 6. Gambar seluruh coretan (Pen & Highlight Stabilo) ke halaman PDF
   for (const stroke of drawings) {
     const page = pages[stroke.pageIndex];
     if (!page || stroke.points.length === 0) continue;

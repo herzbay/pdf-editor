@@ -30,6 +30,13 @@ import {
   Check,
   X,
   Signature,
+  Shapes,
+  Square,
+  Circle,
+  ArrowUpRight,
+  CheckSquare,
+  XSquare,
+  RectangleHorizontal,
 } from 'lucide-react';
 import {
   DetectedFontFamily,
@@ -37,6 +44,8 @@ import {
   DrawToolType,
   ImageOverlay,
   RgbColor,
+  ShapeOverlay,
+  ShapeType,
   TextItemOverlay,
   TextSegment,
 } from '@/types/pdf';
@@ -65,6 +74,7 @@ interface EditorSnapshot {
   pageRotations: Record<number, number>;
   pageDrawings: Record<number, DrawStroke[]>;
   pageImages: Record<number, ImageOverlay[]>;
+  pageShapes: Record<number, ShapeOverlay[]>;
 }
 
 const FONT_OPTIONS: { id: DetectedFontFamily; label: string; title: string }[] = [
@@ -106,6 +116,20 @@ const HIGHLIGHT_SIZES: { label: string; width: number; dotPx: number }[] = [
   { label: 'Standar Teks (14pt)', width: 14, dotPx: 11 },
   { label: 'Besar (20pt)', width: 20, dotPx: 14 },
   { label: 'Blok Paragraf (28pt)', width: 28, dotPx: 17 },
+];
+
+const SHAPE_TOOLS: {
+  id: ShapeType;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'rect', label: 'Kotak', icon: Square },
+  { id: 'circle', label: 'Lingkaran', icon: Circle },
+  { id: 'line', label: 'Garis', icon: Minus },
+  { id: 'arrow', label: 'Panah', icon: ArrowUpRight },
+  { id: 'check', label: 'Centang', icon: CheckSquare },
+  { id: 'cross', label: 'Silang', icon: XSquare },
+  { id: 'whiteout', label: 'Whiteout', icon: RectangleHorizontal },
 ];
 
 function getCssFontFamily(family: DetectedFontFamily): string {
@@ -227,6 +251,21 @@ function cloneImagesMap(
   return cloned;
 }
 
+function cloneShapesMap(
+  map: Record<number, ShapeOverlay[]>
+): Record<number, ShapeOverlay[]> {
+  const cloned: Record<number, ShapeOverlay[]> = {};
+  for (const [pageKey, shapes] of Object.entries(map)) {
+    cloned[Number(pageKey)] = shapes.map((sh) => ({
+      ...sh,
+      startPdf: { ...sh.startPdf },
+      endPdf: { ...sh.endPdf },
+      color: { ...sh.color },
+    }));
+  }
+  return cloned;
+}
+
 export default function PdfEditorWorkspace({
   file,
   onResetFile,
@@ -251,6 +290,7 @@ export default function PdfEditorWorkspace({
   const [pageRotations, setPageRotations] = useState<Record<number, number>>({});
   const [pageDrawings, setPageDrawings] = useState<Record<number, DrawStroke[]>>({});
   const [pageImages, setPageImages] = useState<Record<number, ImageOverlay[]>>({});
+  const [pageShapes, setPageShapes] = useState<Record<number, ShapeOverlay[]>>({});
 
   // Undo & Redo History Stacks
   const [pastHistory, setPastHistory] = useState<EditorSnapshot[]>([]);
@@ -258,6 +298,7 @@ export default function PdfEditorWorkspace({
 
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [activeImageId, setActiveImageId] = useState<string | null>(null);
+  const [activeShapeId, setActiveShapeId] = useState<string | null>(null);
   const [isAddTextMode, setIsAddTextMode] = useState<boolean>(false);
   const [isSignatureModalOpen, setIsSignatureModalOpen] = useState<boolean>(false);
 
@@ -275,6 +316,22 @@ export default function PdfEditorWorkspace({
   const [penThickness, setPenThickness] = useState<number>(3);
   const [highlightThickness, setHighlightThickness] = useState<number>(14);
   const [currentStroke, setCurrentStroke] = useState<DrawStroke | null>(null);
+
+  // State Mode Shapes & Whiteout
+  const [isShapeMode, setIsShapeMode] = useState<boolean>(false);
+  const [selectedShapeTool, setSelectedShapeTool] = useState<ShapeType>('rect');
+  const [shapeColor, setShapeColor] = useState<{ value: RgbColor; hex: string }>({
+    value: PEN_COLORS[0].value,
+    hex: PEN_COLORS[0].hex,
+  });
+  const [shapeStrokeWidth, setShapeStrokeWidth] = useState<number>(2.5);
+  const [draftShape, setDraftShape] = useState<ShapeOverlay | null>(null);
+  const [shapeDragState, setShapeDragState] = useState<{
+    shapeId: string;
+    startPdfMouse: { x: number; y: number };
+    origStartPdf: { x: number; y: number };
+    origEndPdf: { x: number; y: number };
+  } | null>(null);
 
   // State Drag & Resize Gambar / Tanda Tangan
   const [imageTransformState, setImageTransformState] = useState<{
@@ -335,6 +392,7 @@ export default function PdfEditorWorkspace({
         setPageRotations({});
         setPageDrawings({});
         setPageImages({});
+        setPageShapes({});
       }
     }
     initPdf();
@@ -471,10 +529,11 @@ export default function PdfEditorWorkspace({
         pageRotations: { ...pageRotations },
         pageDrawings: cloneDrawingsMap(pageDrawings),
         pageImages: cloneImagesMap(pageImages),
+        pageShapes: cloneShapesMap(pageShapes),
       },
     ]);
     setFutureHistory([]);
-  }, [pagesOverlays, pageRotations, pageDrawings, pageImages]);
+  }, [pagesOverlays, pageRotations, pageDrawings, pageImages, pageShapes]);
 
   const handleUndo = useCallback(() => {
     if (pastHistory.length === 0) return;
@@ -484,6 +543,7 @@ export default function PdfEditorWorkspace({
       pageRotations: { ...pageRotations },
       pageDrawings: cloneDrawingsMap(pageDrawings),
       pageImages: cloneImagesMap(pageImages),
+      pageShapes: cloneShapesMap(pageShapes),
     };
 
     setPastHistory((prev) => prev.slice(0, -1));
@@ -492,9 +552,18 @@ export default function PdfEditorWorkspace({
     setPageRotations(previous.pageRotations);
     setPageDrawings(previous.pageDrawings);
     setPageImages(previous.pageImages);
+    setPageShapes(previous.pageShapes);
     setActiveItemId(null);
     setActiveImageId(null);
-  }, [pastHistory, pagesOverlays, pageRotations, pageDrawings, pageImages]);
+    setActiveShapeId(null);
+  }, [
+    pastHistory,
+    pagesOverlays,
+    pageRotations,
+    pageDrawings,
+    pageImages,
+    pageShapes,
+  ]);
 
   const handleRedo = useCallback(() => {
     if (futureHistory.length === 0) return;
@@ -504,6 +573,7 @@ export default function PdfEditorWorkspace({
       pageRotations: { ...pageRotations },
       pageDrawings: cloneDrawingsMap(pageDrawings),
       pageImages: cloneImagesMap(pageImages),
+      pageShapes: cloneShapesMap(pageShapes),
     };
 
     setFutureHistory((prev) => prev.slice(1));
@@ -512,9 +582,18 @@ export default function PdfEditorWorkspace({
     setPageRotations(next.pageRotations);
     setPageDrawings(next.pageDrawings);
     setPageImages(next.pageImages);
+    setPageShapes(next.pageShapes);
     setActiveItemId(null);
     setActiveImageId(null);
-  }, [futureHistory, pagesOverlays, pageRotations, pageDrawings, pageImages]);
+    setActiveShapeId(null);
+  }, [
+    futureHistory,
+    pagesOverlays,
+    pageRotations,
+    pageDrawings,
+    pageImages,
+    pageShapes,
+  ]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -529,7 +608,9 @@ export default function PdfEditorWorkspace({
         }
         if (isAddTextMode) setIsAddTextMode(false);
         if (isDrawMode) setIsDrawMode(false);
+        if (isShapeMode) setIsShapeMode(false);
         setActiveImageId(null);
+        setActiveShapeId(null);
         return;
       }
       if (activeItemId || croppingImage || isSignatureModalOpen) return;
@@ -548,11 +629,147 @@ export default function PdfEditorWorkspace({
     activeItemId,
     isAddTextMode,
     isDrawMode,
+    isShapeMode,
     croppingImage,
     isSignatureModalOpen,
     handleUndo,
     handleRedo,
   ]);
+
+  // --- HELPER KONVERSI KOORDINAT LAYAR KE PDF ---
+  const getPdfPointFromPointer = useCallback(
+    (clientX: number, clientY: number) => {
+      if (!overlayContainerRef.current || !activeViewport) return null;
+      const rect = overlayContainerRef.current.getBoundingClientRect();
+      const screenX = Math.max(0, Math.min(clientX - rect.left, rect.width));
+      const screenY = Math.max(0, Math.min(clientY - rect.top, rect.height));
+      const [pdfX, pdfY] = activeViewport.convertToPdfPoint(screenX, screenY);
+      return { x: pdfX, y: pdfY };
+    },
+    [activeViewport]
+  );
+
+  // --- LOGIKA SHAPES & WHITEOUT ---
+  const handleShapePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!isShapeMode) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+
+    const pt = getPdfPointFromPointer(e.clientX, e.clientY);
+    if (!pt) return;
+
+    setActiveShapeId(null);
+    setDraftShape({
+      id: `shape-${currentPage}-${Date.now()}`,
+      pageIndex: currentPage - 1,
+      type: selectedShapeTool,
+      startPdf: pt,
+      endPdf: pt,
+      color:
+        selectedShapeTool === 'whiteout'
+          ? { r: 1, g: 1, b: 1 }
+          : shapeColor.value,
+      strokeWidth: shapeStrokeWidth,
+    });
+  };
+
+  const handleShapePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!isShapeMode || !draftShape) return;
+    const pt = getPdfPointFromPointer(e.clientX, e.clientY);
+    if (!pt) return;
+
+    setDraftShape((prev) => (prev ? { ...prev, endPdf: pt } : null));
+  };
+
+  const handleShapePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!isShapeMode || !draftShape) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+
+    const dx = Math.abs(draftShape.endPdf.x - draftShape.startPdf.x);
+    const dy = Math.abs(draftShape.endPdf.y - draftShape.startPdf.y);
+    let finalShape = { ...draftShape };
+
+    // Jika ikon Centang / Silang hanya diklik sekali tanpa diseret, buat ukuran kotak isian default 18x18 pt
+    if ((draftShape.type === 'check' || draftShape.type === 'cross') && dx < 4 && dy < 4) {
+      finalShape = {
+        ...finalShape,
+        startPdf: {
+          x: draftShape.startPdf.x - 9,
+          y: draftShape.startPdf.y - 9,
+        },
+        endPdf: {
+          x: draftShape.startPdf.x + 9,
+          y: draftShape.startPdf.y + 9,
+        },
+      };
+    } else if (dx < 3 && dy < 3) {
+      setDraftShape(null);
+      return;
+    }
+
+    pushHistory();
+    setPageShapes((prev) => ({
+      ...prev,
+      [currentPage]: [...(prev[currentPage] || []), finalShape],
+    }));
+    setDraftShape(null);
+  };
+
+  // Drag memindahkan bentuk yang sudah dibuat
+  useEffect(() => {
+    if (!shapeDragState) return;
+
+    const handleWindowPointerMove = (e: PointerEvent) => {
+      const currentPt = getPdfPointFromPointer(e.clientX, e.clientY);
+      if (!currentPt) return;
+
+      const deltaX = currentPt.x - shapeDragState.startPdfMouse.x;
+      const deltaY = currentPt.y - shapeDragState.startPdfMouse.y;
+
+      setPageShapes((prev) => ({
+        ...prev,
+        [currentPage]: (prev[currentPage] || []).map((sh) =>
+          sh.id === shapeDragState.shapeId
+            ? {
+                ...sh,
+                startPdf: {
+                  x: shapeDragState.origStartPdf.x + deltaX,
+                  y: shapeDragState.origStartPdf.y + deltaY,
+                },
+                endPdf: {
+                  x: shapeDragState.origEndPdf.x + deltaX,
+                  y: shapeDragState.origEndPdf.y + deltaY,
+                },
+              }
+            : sh
+        ),
+      }));
+    };
+
+    const handleWindowPointerUp = () => {
+      setShapeDragState(null);
+    };
+
+    window.addEventListener('pointermove', handleWindowPointerMove);
+    window.addEventListener('pointerup', handleWindowPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handleWindowPointerMove);
+      window.removeEventListener('pointerup', handleWindowPointerUp);
+    };
+  }, [shapeDragState, currentPage, getPdfPointFromPointer]);
+
+  const handleDeleteShape = (shapeId: string) => {
+    pushHistory();
+    setPageShapes((prev) => ({
+      ...prev,
+      [currentPage]: (prev[currentPage] || []).filter((sh) => sh.id !== shapeId),
+    }));
+    if (activeShapeId === shapeId) {
+      setActiveShapeId(null);
+    }
+  };
 
   // --- HELPER MENEMPELKAN PNG (GAMBAR MAUPUN TANDA TANGAN) KE HALAMAN ---
   const placePngOverlayOnPage = useCallback(
@@ -600,7 +817,9 @@ export default function PdfEditorWorkspace({
       }));
       setIsAddTextMode(false);
       setIsDrawMode(false);
+      setIsShapeMode(false);
       setActiveItemId(null);
+      setActiveShapeId(null);
       setActiveImageId(newImageId);
     },
     [activeViewport, currentPage, pushHistory, scale]
@@ -754,15 +973,6 @@ export default function PdfEditorWorkspace({
   };
 
   // --- LOGIKA DRAW: PEN & HIGHLIGHT STABILO ---
-  const getPdfPointFromPointer = (clientX: number, clientY: number) => {
-    if (!overlayContainerRef.current || !activeViewport) return null;
-    const rect = overlayContainerRef.current.getBoundingClientRect();
-    const screenX = Math.max(0, Math.min(clientX - rect.left, rect.width));
-    const screenY = Math.max(0, Math.min(clientY - rect.top, rect.height));
-    const [pdfX, pdfY] = activeViewport.convertToPdfPoint(screenX, screenY);
-    return { x: pdfX, y: pdfY };
-  };
-
   const handleDrawPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!isDrawMode) return;
     e.stopPropagation();
@@ -1035,6 +1245,7 @@ export default function PdfEditorWorkspace({
     pushHistory();
     setActiveItemId(null);
     setActiveImageId(null);
+    setActiveShapeId(null);
     setPageRotations((prev) => ({
       ...prev,
       [currentPage]: ((prev[currentPage] || 0) + 90) % 360,
@@ -1049,6 +1260,7 @@ export default function PdfEditorWorkspace({
       setPageInput(String(clamped));
       setActiveItemId(null);
       setActiveImageId(null);
+      setActiveShapeId(null);
     } else {
       setPageInput(String(currentPage));
     }
@@ -1057,8 +1269,11 @@ export default function PdfEditorWorkspace({
   const currentOverlays = pagesOverlays[currentPage] || [];
   const currentDrawings = pageDrawings[currentPage] || [];
   const currentImages = pageImages[currentPage] || [];
+  const currentShapes = pageShapes[currentPage] || [];
+
   const activeItem = currentOverlays.find((item) => item.id === activeItemId) || null;
   const activeImage = currentImages.find((img) => img.id === activeImageId) || null;
+  const activeShape = currentShapes.find((sh) => sh.id === activeShapeId) || null;
 
   useEffect(() => {
     if (activeItemId && editableRef.current) {
@@ -1131,9 +1346,11 @@ export default function PdfEditorWorkspace({
     pushHistory();
     setActiveItemId(null);
     setActiveImageId(null);
+    setActiveShapeId(null);
     setPageRotations({});
     setPageDrawings({});
     setPageImages({});
+    setPageShapes({});
     if (pdfDoc && canvasRef.current) {
       renderPageAndExtractText(pdfDoc, currentPage, canvasRef.current, scale, 0).then(
         (freshOverlays) => {
@@ -1150,17 +1367,20 @@ export default function PdfEditorWorkspace({
       const allEditedItems = Object.values(pagesOverlays).flat();
       const allDrawings = Object.values(pageDrawings).flat();
       const allImages = Object.values(pageImages).flat();
+      const allShapes = Object.values(pageShapes).flat();
       const totalChanges =
         allEditedItems.filter((i) => i.isEdited).length +
         allDrawings.length +
-        allImages.length;
+        allImages.length +
+        allShapes.length;
 
       const pdfBytes = await exportEditedPdf(
         originalBuffer,
         allEditedItems,
         pageRotations,
         allDrawings,
-        allImages
+        allImages,
+        allShapes
       );
 
       const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
@@ -1180,13 +1400,246 @@ export default function PdfEditorWorkspace({
     .filter((i) => i.isEdited).length;
   const totalStrokesCount = Object.values(pageDrawings).flat().length;
   const totalImagesCount = Object.values(pageImages).flat().length;
-  const totalChangesCount = totalTextEdits + totalStrokesCount + totalImagesCount;
+  const totalShapesCount = Object.values(pageShapes).flat().length;
+  const totalChangesCount =
+    totalTextEdits + totalStrokesCount + totalImagesCount + totalShapesCount;
 
   const activeStyle = activeItem
     ? getStyleAtSelection(activeItem.segments, selectionRange.start, selectionRange.end)
     : null;
 
   const hasTextSelection = selectionRange.start !== selectionRange.end;
+
+  // Render SVG Bentuk Dasar & Whiteout di kanvas layar
+  const renderShapeSvg = (shape: ShapeOverlay, isDraft = false) => {
+    if (!activeViewport) return null;
+
+    const [sx1, sy1] = activeViewport.convertToViewportPoint(
+      shape.startPdf.x,
+      shape.startPdf.y
+    );
+    const [sx2, sy2] = activeViewport.convertToViewportPoint(
+      shape.endPdf.x,
+      shape.endPdf.y
+    );
+
+    const minX = Math.min(sx1, sx2);
+    const minY = Math.min(sy1, sy2);
+    const width = Math.abs(sx2 - sx1);
+    const height = Math.abs(sy2 - sy1);
+
+    const cssColor = `rgb(${Math.round(shape.color.r * 255)}, ${Math.round(
+      shape.color.g * 255
+    )}, ${Math.round(shape.color.b * 255)})`;
+
+    const scaledStroke = shape.strokeWidth * scale;
+    const isSelected = activeShapeId === shape.id;
+    const isInteractive = !isDraft && !isDrawMode && !isShapeMode && !isAddTextMode;
+
+    const interactiveHandlers = isInteractive
+      ? {
+          onClick: (e: React.MouseEvent) => {
+            e.stopPropagation();
+            setActiveItemId(null);
+            setActiveImageId(null);
+            setActiveShapeId(shape.id);
+          },
+          onPointerDown: (e: React.PointerEvent) => {
+            e.stopPropagation();
+            setActiveItemId(null);
+            setActiveImageId(null);
+            setActiveShapeId(shape.id);
+            const pt = getPdfPointFromPointer(e.clientX, e.clientY);
+            if (!pt) return;
+            pushHistory();
+            setShapeDragState({
+              shapeId: shape.id,
+              startPdfMouse: pt,
+              origStartPdf: { ...shape.startPdf },
+              origEndPdf: { ...shape.endPdf },
+            });
+          },
+        }
+      : {};
+
+    return (
+      <g
+        key={shape.id}
+        {...interactiveHandlers}
+        className={isInteractive ? 'pointer-events-auto cursor-move' : 'pointer-events-none'}
+      >
+        {shape.type === 'whiteout' && (
+          <rect
+            x={minX}
+            y={minY}
+            width={Math.max(width, 2)}
+            height={Math.max(height, 2)}
+            fill="#FFFFFF"
+            stroke={isSelected || isDraft ? '#B91C1C' : '#CBD5E1'}
+            strokeWidth={1}
+            strokeDasharray={isSelected ? undefined : '4 2'}
+          />
+        )}
+
+        {shape.type === 'rect' && (
+          <rect
+            x={minX}
+            y={minY}
+            width={Math.max(width, 2)}
+            height={Math.max(height, 2)}
+            fill="transparent"
+            stroke={cssColor}
+            strokeWidth={scaledStroke}
+          />
+        )}
+
+        {shape.type === 'circle' && (
+          <ellipse
+            cx={minX + width / 2}
+            cy={minY + height / 2}
+            rx={Math.max(width / 2, 1)}
+            ry={Math.max(height / 2, 1)}
+            fill="transparent"
+            stroke={cssColor}
+            strokeWidth={scaledStroke}
+          />
+        )}
+
+        {shape.type === 'line' && (
+          <g>
+            {/* Hitbox transparan lebar agar garis mudah diklik */}
+            <line
+              x1={sx1}
+              y1={sy1}
+              x2={sx2}
+              y2={sy2}
+              stroke="transparent"
+              strokeWidth={Math.max(14, scaledStroke + 10)}
+            />
+            <line
+              x1={sx1}
+              y1={sy1}
+              x2={sx2}
+              y2={sy2}
+              stroke={cssColor}
+              strokeWidth={scaledStroke}
+              strokeLinecap="round"
+            />
+          </g>
+        )}
+
+        {shape.type === 'arrow' && (() => {
+          const dx = sx2 - sx1;
+          const dy = sy2 - sy1;
+          const angle = Math.atan2(dy, dx);
+          const headLen = Math.max(10 * scale, scaledStroke * 3.5);
+          const headAngle = Math.PI / 6;
+          const ax1 = sx2 - headLen * Math.cos(angle - headAngle);
+          const ay1 = sy2 - headLen * Math.sin(angle - headAngle);
+          const ax2 = sx2 - headLen * Math.cos(angle + headAngle);
+          const ay2 = sy2 - headLen * Math.sin(angle + headAngle);
+
+          return (
+            <g>
+              <line
+                x1={sx1}
+                y1={sy1}
+                x2={sx2}
+                y2={sy2}
+                stroke="transparent"
+                strokeWidth={Math.max(14, scaledStroke + 10)}
+              />
+              <line
+                x1={sx1}
+                y1={sy1}
+                x2={sx2}
+                y2={sy2}
+                stroke={cssColor}
+                strokeWidth={scaledStroke}
+                strokeLinecap="round"
+              />
+              <polyline
+                points={`${ax1},${ay1} ${sx2},${sy2} ${ax2},${ay2}`}
+                fill="none"
+                stroke={cssColor}
+                strokeWidth={scaledStroke}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
+          );
+        })()}
+
+        {shape.type === 'check' && (
+          <g>
+            <rect
+              x={minX}
+              y={minY}
+              width={Math.max(width, 10)}
+              height={Math.max(height, 10)}
+              fill="transparent"
+            />
+            <polyline
+              points={`${minX + width * 0.18},${minY + height * 0.52} ${
+                minX + width * 0.42
+              },${minY + height * 0.78} ${minX + width * 0.85},${
+                minY + height * 0.18
+              }`}
+              fill="none"
+              stroke={cssColor}
+              strokeWidth={scaledStroke}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </g>
+        )}
+
+        {shape.type === 'cross' && (
+          <g>
+            <rect
+              x={minX}
+              y={minY}
+              width={Math.max(width, 10)}
+              height={Math.max(height, 10)}
+              fill="transparent"
+            />
+            <line
+              x1={minX + width * 0.2}
+              y1={minY + height * 0.2}
+              x2={minX + width * 0.8}
+              y2={minY + height * 0.8}
+              stroke={cssColor}
+              strokeWidth={scaledStroke}
+              strokeLinecap="round"
+            />
+            <line
+              x1={minX + width * 0.8}
+              y1={minY + height * 0.2}
+              x2={minX + width * 0.2}
+              y2={minY + height * 0.8}
+              stroke={cssColor}
+              strokeWidth={scaledStroke}
+              strokeLinecap="round"
+            />
+          </g>
+        )}
+
+        {/* Bingkai seleksi saat bentuk diklik */}
+        {isSelected && shape.type !== 'whiteout' && (
+          <rect
+            x={minX - 4}
+            y={minY - 4}
+            width={width + 8}
+            height={height + 8}
+            fill="none"
+            stroke="#B91C1C"
+            strokeWidth={1.5}
+            strokeDasharray="3 2"
+          />
+        )}
+      </g>
+    );
+  };
 
   const renderStrokeSvg = (stroke: DrawStroke) => {
     if (!activeViewport || stroke.points.length === 0) return null;
@@ -1244,6 +1697,8 @@ export default function PdfEditorWorkspace({
     );
   };
 
+  const isOverlayPointerBlocked = isDrawMode || isShapeMode;
+
   return (
     <div className="flex flex-col h-screen bg-slate-100">
       {/* Hidden Input untuk Pilih File Gambar Lokal */}
@@ -1286,6 +1741,7 @@ export default function PdfEditorWorkspace({
             onClick={() => {
               setActiveItemId(null);
               setActiveImageId(null);
+              setActiveShapeId(null);
               setCurrentPage((p) => p - 1);
             }}
             className="p-1.5 rounded hover:bg-white hover:text-red-700 disabled:opacity-40 transition"
@@ -1319,6 +1775,7 @@ export default function PdfEditorWorkspace({
             onClick={() => {
               setActiveItemId(null);
               setActiveImageId(null);
+              setActiveShapeId(null);
               setCurrentPage((p) => p + 1);
             }}
             className="p-1.5 rounded hover:bg-white hover:text-red-700 disabled:opacity-40 transition"
@@ -1414,20 +1871,22 @@ export default function PdfEditorWorkspace({
         </div>
       </header>
 
-      {/* Secondary Toolbar: Text, Draw, Image, Signature & Contextual Controls */}
+      {/* Secondary Toolbar */}
       <div
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-center gap-2.5 z-20 min-h-[46px]"
+        className="bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-center gap-2 z-20 min-h-[46px]"
       >
-        {/* Tombol Mode: Text */}
+        {/* Tombol Mode: + Text */}
         <button
           type="button"
           onClick={() => {
             setIsAddTextMode((prev) => !prev);
             setIsDrawMode(false);
+            setIsShapeMode(false);
             setActiveItemId(null);
             setActiveImageId(null);
+            setActiveShapeId(null);
           }}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
             isAddTextMode
@@ -1437,17 +1896,19 @@ export default function PdfEditorWorkspace({
           title="Klik lalu ketuk di mana saja pada dokumen untuk menambah teks baru"
         >
           <Type className="w-3.5 h-3.5" />
-          {isAddTextMode ? 'Batal' : 'Text'}
+          {isAddTextMode ? 'Batal' : '+ Text'}
         </button>
 
-        {/* Tombol Mode: Draw (Coret-coret / Stabilo) */}
+        {/* Tombol Mode: Draw */}
         <button
           type="button"
           onClick={() => {
             setIsDrawMode((prev) => !prev);
             setIsAddTextMode(false);
+            setIsShapeMode(false);
             setActiveItemId(null);
             setActiveImageId(null);
+            setActiveShapeId(null);
           }}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
             isDrawMode
@@ -1460,20 +1921,44 @@ export default function PdfEditorWorkspace({
           {isDrawMode ? 'Selesai Draw' : 'Draw'}
         </button>
 
+        {/* Tombol Mode: Shapes & Whiteout */}
+        <button
+          type="button"
+          onClick={() => {
+            setIsShapeMode((prev) => !prev);
+            setIsAddTextMode(false);
+            setIsDrawMode(false);
+            setActiveItemId(null);
+            setActiveImageId(null);
+            setActiveShapeId(null);
+          }}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+            isShapeMode
+              ? 'bg-red-700 text-white border-red-700 shadow-xs'
+              : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200'
+          }`}
+          title="Tambahkan Kotak, Lingkaran, Panah, Centang Formulir, atau Whiteout Penutup"
+        >
+          <Shapes className="w-3.5 h-3.5" />
+          {isShapeMode ? 'Selesai Shapes' : 'Shapes'}
+        </button>
+
         {/* Tombol Tambah Gambar: + Image */}
         <button
           type="button"
           onClick={() => {
             setIsAddTextMode(false);
             setIsDrawMode(false);
+            setIsShapeMode(false);
             setActiveItemId(null);
+            setActiveShapeId(null);
             imageInputRef.current?.click();
           }}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
           title="Sisipkan gambar (PNG/JPG/WebP)"
         >
           <ImagePlus className="w-3.5 h-3.5" />
-          Image
+          + Image
         </button>
 
         {/* Tombol Tanda Tangan: Signature */}
@@ -1482,7 +1967,9 @@ export default function PdfEditorWorkspace({
           onClick={() => {
             setIsAddTextMode(false);
             setIsDrawMode(false);
+            setIsShapeMode(false);
             setActiveItemId(null);
+            setActiveShapeId(null);
             setIsSignatureModalOpen(true);
           }}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
@@ -1494,8 +1981,90 @@ export default function PdfEditorWorkspace({
 
         <div className="h-5 w-[1px] bg-slate-300" />
 
-        {/* KONTROL KHUSUS MODE DRAW */}
-        {isDrawMode ? (
+        {/* KONTROL KHUSUS MODE SHAPES & WHITEOUT */}
+        {isShapeMode ? (
+          <>
+            <div className="flex items-center flex-wrap bg-slate-100 border border-slate-300 rounded-md p-0.5 gap-0.5">
+              {SHAPE_TOOLS.map((tool) => {
+                const IconComp = tool.icon;
+                const isActiveTool = selectedShapeTool === tool.id;
+                return (
+                  <button
+                    key={tool.id}
+                    type="button"
+                    onClick={() => setSelectedShapeTool(tool.id)}
+                    className={`flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded transition cursor-pointer ${
+                      isActiveTool
+                        ? 'bg-red-700 text-white shadow-2xs'
+                        : 'text-slate-700 hover:bg-white hover:text-red-700'
+                    }`}
+                    title={tool.label}
+                  >
+                    <IconComp className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{tool.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {selectedShapeTool !== 'whiteout' && (
+              <>
+                <div className="h-4 w-[1px] bg-slate-300" />
+
+                <div className="flex items-center gap-1.5">
+                  {PEN_COLORS.map((c) => {
+                    const isSelectedColor = shapeColor.hex === c.hex;
+                    return (
+                      <button
+                        key={c.label}
+                        type="button"
+                        onClick={() => setShapeColor({ value: c.value, hex: c.hex })}
+                        style={{ backgroundColor: c.hex }}
+                        className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
+                          isSelectedColor
+                            ? 'ring-2 ring-offset-1 ring-red-700 scale-110 border-white'
+                            : 'border-slate-300 hover:scale-105'
+                        }`}
+                        title={c.label}
+                      />
+                    );
+                  })}
+                </div>
+
+                <div className="h-4 w-[1px] bg-slate-300" />
+
+                <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-md px-1.5 py-1">
+                  {PEN_SIZES.slice(0, 3).map((sz) => {
+                    const isSelectedSize = shapeStrokeWidth === sz.width;
+                    return (
+                      <button
+                        key={sz.label}
+                        type="button"
+                        onClick={() => setShapeStrokeWidth(sz.width)}
+                        className={`w-6 h-6 rounded flex items-center justify-center transition cursor-pointer ${
+                          isSelectedSize
+                            ? 'bg-red-100 ring-1 ring-red-700'
+                            : 'hover:bg-white'
+                        }`}
+                        title={sz.label}
+                      >
+                        <span
+                          style={{
+                            width: `${sz.dotPx}px`,
+                            height: `${sz.dotPx}px`,
+                            backgroundColor: shapeColor.hex,
+                          }}
+                          className="rounded-full block"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </>
+        ) : isDrawMode ? (
+          /* KONTROL KHUSUS MODE DRAW */
           <>
             <div
               className="flex items-center bg-slate-100 border border-slate-300 rounded-md p-0.5"
@@ -1614,6 +2183,23 @@ export default function PdfEditorWorkspace({
               </>
             )}
           </>
+        ) : activeShape ? (
+          /* KONTROL KHUSUS SAAT BENTUK / WHITEOUT DIPILIH */
+          <>
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+              Seret bentuk untuk memindah posisi
+            </span>
+
+            <button
+              type="button"
+              onClick={() => handleDeleteShape(activeShape.id)}
+              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
+              title="Hapus bentuk ini"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Hapus Bentuk
+            </button>
+          </>
         ) : activeImage ? (
           /* KONTROL KHUSUS SAAT GAMBAR / TANDA TANGAN DIPILIH */
           <>
@@ -1642,7 +2228,7 @@ export default function PdfEditorWorkspace({
             </button>
           </>
         ) : activeItem && activeStyle ? (
-          /* KONTROL PEMFORMATAN TEKS SAAT KOTAK TEKS DIPILIH */
+          /* KONTROL PEMFORMATAN TEKS */
           <>
             <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
               {hasTextSelection ? 'Target: Teks Diblok' : 'Target: Seluruh Baris'}
@@ -1787,8 +2373,9 @@ export default function PdfEditorWorkspace({
           </span>
         ) : (
           <span className="text-xs text-red-900">
-            Ketuk teks untuk mengedit, atau gunakan <strong>Text</strong>,{' '}
-            <strong>Draw</strong>, <strong>Image</strong> & <strong>Signature</strong>.
+            Ketuk teks untuk mengedit, atau gunakan <strong>+ Text</strong>,{' '}
+            <strong>Draw</strong>, <strong>Shapes</strong>, <strong>+ Image</strong> &{' '}
+            <strong>Signature</strong>.
           </span>
         )}
       </div>
@@ -1800,6 +2387,7 @@ export default function PdfEditorWorkspace({
         onClick={() => {
           setActiveItemId(null);
           setActiveImageId(null);
+          setActiveShapeId(null);
           setIsAddTextMode(false);
         }}
       >
@@ -1905,13 +2493,14 @@ export default function PdfEditorWorkspace({
                   key={item.id}
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (isDrawMode) return;
+                    if (isOverlayPointerBlocked) return;
                     if (isAddTextMode) {
                       handleAddTextAtPosition(e.clientX, e.clientY, item.screenRect.y);
                       return;
                     }
 
                     setActiveImageId(null);
+                    setActiveShapeId(null);
                     if (activeItemId !== item.id) {
                       setActiveItemId(item.id);
                       const fullLen = item.segments.reduce(
@@ -1936,7 +2525,7 @@ export default function PdfEditorWorkspace({
                         : 'transparent',
                   }}
                   className={`group flex items-center transition-colors ${
-                    isDrawMode
+                    isOverlayPointerBlocked
                       ? 'pointer-events-none'
                       : isAddTextMode
                       ? 'cursor-crosshair'
@@ -2005,7 +2594,7 @@ export default function PdfEditorWorkspace({
             })}
           </div>
 
-          {/* Layer 3: Overlay Gambar & Tanda Tangan (Drag, Resize & Crop) */}
+          {/* Layer 3: Overlay Gambar & Tanda Tangan */}
           <div className="absolute inset-0 pointer-events-none">
             {currentImages.map((img) => {
               const isImgSelected = activeImageId === img.id;
@@ -2014,15 +2603,17 @@ export default function PdfEditorWorkspace({
                   key={img.id}
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (isDrawMode) return;
+                    if (isOverlayPointerBlocked) return;
                     setActiveItemId(null);
+                    setActiveShapeId(null);
                     setIsAddTextMode(false);
                     setActiveImageId(img.id);
                   }}
                   onPointerDown={(e) => {
-                    if (isDrawMode) return;
+                    if (isOverlayPointerBlocked) return;
                     e.stopPropagation();
                     setActiveItemId(null);
+                    setActiveShapeId(null);
                     setIsAddTextMode(false);
                     setActiveImageId(img.id);
                     pushHistory();
@@ -2046,7 +2637,9 @@ export default function PdfEditorWorkspace({
                     touchAction: 'none',
                   }}
                   className={`select-none ${
-                    isDrawMode ? 'pointer-events-none' : 'pointer-events-auto cursor-move'
+                    isOverlayPointerBlocked
+                      ? 'pointer-events-none'
+                      : 'pointer-events-auto cursor-move'
                   } ${
                     isImgSelected
                       ? 'ring-2 ring-red-700 z-20'
@@ -2060,7 +2653,6 @@ export default function PdfEditorWorkspace({
                     className="w-full h-full object-fill block pointer-events-none"
                   />
 
-                  {/* Handle Resize di Pojok Kanan Bawah */}
                   {isImgSelected && (
                     <div
                       onPointerDown={(e) => {
@@ -2086,21 +2678,47 @@ export default function PdfEditorWorkspace({
             })}
           </div>
 
-          {/* Layer 4: SVG Vector Drawing Layer (Pen & Highlight Stabilo) */}
+          {/* Layer 4: SVG Vector Layer (Shapes, Whiteout, Pen & Highlight) */}
           <svg
-            onPointerDown={handleDrawPointerDown}
-            onPointerMove={handleDrawPointerMove}
-            onPointerUp={handleDrawPointerUp}
-            onClick={(e) => {
-              if (isDrawMode) e.stopPropagation();
+            onPointerDown={(e) => {
+              if (isDrawMode) handleDrawPointerDown(e);
+              else if (isShapeMode) handleShapePointerDown(e);
             }}
-            style={{ touchAction: isDrawMode ? 'none' : 'auto' }}
+            onPointerMove={(e) => {
+              if (isDrawMode) handleDrawPointerMove(e);
+              else if (isShapeMode) handleShapePointerMove(e);
+            }}
+            onPointerUp={(e) => {
+              if (isDrawMode) handleDrawPointerUp(e);
+              else if (isShapeMode) handleShapePointerUp(e);
+            }}
+            onClick={(e) => {
+              if (isOverlayPointerBlocked) e.stopPropagation();
+            }}
+            style={{ touchAction: isOverlayPointerBlocked ? 'none' : 'auto' }}
             className={`absolute inset-0 w-full h-full ${
-              isDrawMode
+              isOverlayPointerBlocked
                 ? 'pointer-events-auto cursor-crosshair z-25'
                 : 'pointer-events-none z-15'
             }`}
           >
+            {/* Render Whiteout terlebih dahulu */}
+            {currentShapes
+              .filter((sh) => sh.type === 'whiteout')
+              .map((sh) => renderShapeSvg(sh))}
+            {draftShape &&
+              draftShape.type === 'whiteout' &&
+              renderShapeSvg(draftShape, true)}
+
+            {/* Render Bentuk Lainnya */}
+            {currentShapes
+              .filter((sh) => sh.type !== 'whiteout')
+              .map((sh) => renderShapeSvg(sh))}
+            {draftShape &&
+              draftShape.type !== 'whiteout' &&
+              renderShapeSvg(draftShape, true)}
+
+            {/* Render Coretan Pen & Highlight */}
             {currentDrawings.map((stroke) => renderStrokeSvg(stroke))}
             {currentStroke && renderStrokeSvg(currentStroke)}
           </svg>

@@ -1,26 +1,9 @@
 export type DetectedFontFamily = 'serif' | 'sans' | 'mono';
 
-export type DrawToolType = 'pen' | 'highlight';
-
 export interface RgbColor {
   r: number;
   g: number;
   b: number;
-}
-
-export interface PdfPoint {
-  x: number;
-  y: number;
-}
-
-export interface DrawStroke {
-  id: string;
-  pageIndex: number;
-  tool: DrawToolType;
-  points: PdfPoint[]; 
-  color: RgbColor;
-  strokeWidth: number; 
-  opacity: number; 
 }
 
 export interface TextSegment {
@@ -65,11 +48,23 @@ export interface TextItemOverlay {
   isAdded?: boolean;
 }
 
+export type DrawToolType = 'pen' | 'highlight';
+
+export interface DrawStroke {
+  id: string;
+  pageIndex: number;
+  tool: DrawToolType;
+  points: { x: number; y: number }[];
+  color: RgbColor;
+  strokeWidth: number;
+  opacity: number;
+}
+
 export interface ImageOverlay {
   id: string;
   pageIndex: number;
-  dataUrl: string; 
-  originalDataUrl: string; 
+  dataUrl: string;
+  originalDataUrl: string;
   screenRect: {
     x: number;
     y: number;
@@ -82,4 +77,23 @@ export interface ImageOverlay {
     width: number;
     height: number;
   };
+}
+
+export type ShapeType =
+  | 'rect'
+  | 'circle'
+  | 'line'
+  | 'arrow'
+  | 'check'
+  | 'cross'
+  | 'whiteout';
+
+export interface ShapeOverlay {
+  id: string;
+  pageIndex: number;
+  type: ShapeType;
+  startPdf: { x: number; y: number };
+  endPdf: { x: number; y: number };
+  color: RgbColor;
+  strokeWidth: number;
 }
