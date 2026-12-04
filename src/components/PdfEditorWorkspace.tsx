@@ -8,6 +8,7 @@ import {
   ZoomOut,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   RotateCcw,
   RotateCw,
   Undo2,
@@ -44,6 +45,7 @@ import {
   DrawStroke,
   DrawToolType,
   ImageOverlay,
+  PdfExportQuality,
   RgbColor,
   ShapeOverlay,
   ShapeType,
@@ -398,10 +400,23 @@ export default function PdfEditorWorkspace({
 
   const [isRendering, setIsRendering] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [isSaveMenuOpen, setIsSaveMenuOpen] = useState<boolean>(false);
+  const saveMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setPageInput(String(currentPage));
   }, [currentPage]);
+
+  useEffect(() => {
+    if (!isSaveMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (saveMenuRef.current && !saveMenuRef.current.contains(e.target as Node)) {
+        setIsSaveMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isSaveMenuOpen]);
 
   useEffect(() => {
     let isMounted = true;
@@ -1538,8 +1553,9 @@ export default function PdfEditorWorkspace({
     }
   };
 
-  const handleSavePdf = async () => {
+  const handleSavePdf = async (selectedQuality: PdfExportQuality) => {
     if (!originalBuffer) return;
+    setIsSaveMenuOpen(false);
     setIsExporting(true);
     try {
       const allEditedItems = Object.values(pagesOverlays).flat();
@@ -1561,7 +1577,8 @@ export default function PdfEditorWorkspace({
         allDrawings,
         allImages,
         allShapes,
-        allStamps
+        allStamps,
+        selectedQuality
       );
 
       const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
@@ -2044,18 +2061,67 @@ export default function PdfEditorWorkspace({
             <span className="hidden sm:inline">Reset</span>
           </button>
 
-          <button
-            onClick={handleSavePdf}
-            disabled={isExporting}
-            className="flex items-center gap-2 px-4 py-2 bg-red-700 hover:bg-red-800 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-sm disabled:opacity-50 transition cursor-pointer"
-          >
-            {isExporting ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Save className="w-4 h-4" />
+          <div ref={saveMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setIsSaveMenuOpen((prev) => !prev)}
+              disabled={isExporting}
+              className="flex items-center gap-2 px-4 py-2 bg-red-700 hover:bg-red-800 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-sm disabled:opacity-50 transition cursor-pointer"
+            >
+              {isExporting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              <span>Save PDF</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${
+                  isSaveMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {isSaveMenuOpen && !isExporting && (
+              <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-slate-200 p-1.5 z-50">
+                <div className="px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Pilih Kualitas & Ukuran File
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleSavePdf('compressed')}
+                  className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-red-50 transition flex flex-col gap-0.5 cursor-pointer group"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-800 group-hover:text-red-700">
+                      Ukuran Kecil (Kompresi)
+                    </span>
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Rekomendasi
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-snug">
+                    Resolusi gambar dioptimalkan agar file ringan.
+                  </p>
+                </button>
+
+                <div className="my-1 h-[1px] bg-slate-100" />
+
+                <button
+                  type="button"
+                  onClick={() => handleSavePdf('high')}
+                  className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-red-50 transition flex flex-col gap-0.5 cursor-pointer group"
+                >
+                  <span className="text-xs font-bold text-slate-800 group-hover:text-red-700">
+                    Kualitas Tinggi (HD)
+                  </span>
+                  <p className="text-[11px] text-slate-500 leading-snug">
+                    Mempertahankan resolusi asli tanpa kompresi, cocok untuk cetak (print).
+                  </p>
+                </button>
+              </div>
             )}
-            Save PDF
-          </button>
+          </div>
         </div>
       </header>
 

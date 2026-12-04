@@ -9,10 +9,12 @@ import {
 import {
   DrawStroke,
   ImageOverlay,
+  PdfExportQuality,
   ShapeOverlay,
   StampOverlay,
   TextItemOverlay,
 } from '@/types/pdf';
+import { optimizeDataUrlForPdfExport } from '@/lib/imageUtils';
 
 export async function exportEditedPdf(
   originalArrayBuffer: ArrayBuffer,
@@ -21,7 +23,8 @@ export async function exportEditedPdf(
   drawings: DrawStroke[] = [],
   images: ImageOverlay[] = [],
   shapes: ShapeOverlay[] = [],
-  stamps: StampOverlay[] = []
+  stamps: StampOverlay[] = [],
+  exportQuality: PdfExportQuality = 'compressed'
 ): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.load(originalArrayBuffer);
   const pages = pdfDoc.getPages();
@@ -242,21 +245,21 @@ export async function exportEditedPdf(
     }
   }
 
-  // 5. Tanamkan gambar & tanda tangan ke halaman PDF
+  // 5. Tanamkan gambar & tanda tangan ke halaman PDF (dengan optimasi ukuran jika dipilih)
   for (const imgItem of images) {
     const page = pages[imgItem.pageIndex];
     if (!page || !imgItem.dataUrl) continue;
 
-    const base64Data = imgItem.dataUrl.split(',')[1];
-    if (!base64Data) continue;
+    const optimized = await optimizeDataUrlForPdfExport(
+      imgItem.dataUrl,
+      exportQuality
+    );
 
-    const binaryString = atob(base64Data);
-    const pngBytes = new Uint8Array(binaryString.length);
-    for (let i = 0; i < binaryString.length; i++) {
-      pngBytes[i] = binaryString.charCodeAt(i);
-    }
+    const embeddedImage =
+      optimized.format === 'jpeg'
+        ? await pdfDoc.embedJpg(optimized.bytes)
+        : await pdfDoc.embedPng(optimized.bytes);
 
-    const embeddedImage = await pdfDoc.embedPng(pngBytes);
     page.drawImage(embeddedImage, {
       x: imgItem.pdfRect.x,
       y: imgItem.pdfRect.y,
@@ -386,5 +389,5 @@ export async function exportEditedPdf(
     }
   }
 
-  return await pdfDoc.save();
+  return await pdfDoc.save({ useObjectStreams: true });
 }

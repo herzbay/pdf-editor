@@ -121,3 +121,5 @@ export interface StampConfigPayload {
   hasBorder: boolean;
   applyToAllPages: boolean;
 }
+
+export type PdfExportQuality = 'compressed' | 'high';
