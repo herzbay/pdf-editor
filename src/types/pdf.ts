@@ -97,3 +97,27 @@ export interface ShapeOverlay {
   color: RgbColor;
   strokeWidth: number;
 }
+
+export interface StampOverlay {
+  id: string;
+  pageIndex: number;
+  text: string;
+  subtext?: string;
+  centerPdf: { x: number; y: number };
+  fontSize: number;
+  rotationDeg: number;
+  opacity: number;
+  color: RgbColor;
+  hasBorder: boolean;
+}
+
+export interface StampConfigPayload {
+  text: string;
+  subtext?: string;
+  fontSize: number;
+  rotationDeg: number;
+  opacity: number;
+  color: RgbColor;
+  hasBorder: boolean;
+  applyToAllPages: boolean;
+}

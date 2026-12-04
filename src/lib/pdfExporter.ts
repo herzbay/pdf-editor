@@ -10,6 +10,7 @@ import {
   DrawStroke,
   ImageOverlay,
   ShapeOverlay,
+  StampOverlay,
   TextItemOverlay,
 } from '@/types/pdf';
 
@@ -19,7 +20,8 @@ export async function exportEditedPdf(
   pageRotations: Record<number, number> = {},
   drawings: DrawStroke[] = [],
   images: ImageOverlay[] = [],
-  shapes: ShapeOverlay[] = []
+  shapes: ShapeOverlay[] = [],
+  stamps: StampOverlay[] = []
 ): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.load(originalArrayBuffer);
   const pages = pdfDoc.getPages();
@@ -305,6 +307,81 @@ export async function exportEditedPdf(
         color: strokeColor,
         opacity: stroke.opacity,
         lineCap: capStyle,
+      });
+    }
+  }
+
+  // 7. Gambar Watermark Teks & Stempel Dokumen
+  const stampFont = fonts['sans-bold'];
+  for (const stamp of stamps) {
+    const page = pages[stamp.pageIndex];
+    if (!page || !stamp.text.trim()) continue;
+
+    const mainText = stamp.text.toUpperCase();
+    const textWidth = stampFont.widthOfTextAtSize(mainText, stamp.fontSize);
+    const subSize = Math.max(10, Math.round(stamp.fontSize * 0.28));
+    const subTextUpper = stamp.subtext ? stamp.subtext.toUpperCase() : '';
+    const subWidth = subTextUpper
+      ? stampFont.widthOfTextAtSize(subTextUpper, subSize)
+      : 0;
+
+    const contentWidth = Math.max(textWidth, subWidth);
+    const padX = 14;
+    const padY = 8;
+    const boxWidth = contentWidth + padX * 2;
+    const boxHeight =
+      stamp.fontSize + (subTextUpper ? subSize + 4 : 0) + padY * 2;
+
+    // CSS memutar searah jarum jam (+), sedangkan pdf-lib memutar berlawanan arah jarum jam (+)
+    const pdfAngleRad = (-stamp.rotationDeg * Math.PI) / 180;
+    const cosA = Math.cos(pdfAngleRad);
+    const sinA = Math.sin(pdfAngleRad);
+    const stampColor = rgb(stamp.color.r, stamp.color.g, stamp.color.b);
+
+    const rotateOffset = (dx: number, dy: number) => ({
+      x: stamp.centerPdf.x + dx * cosA - dy * sinA,
+      y: stamp.centerPdf.y + dx * sinA + dy * cosA,
+    });
+
+    if (stamp.hasBorder) {
+      const origin = rotateOffset(-boxWidth / 2, -boxHeight / 2);
+      page.drawRectangle({
+        x: origin.x,
+        y: origin.y,
+        width: boxWidth,
+        height: boxHeight,
+        borderColor: stampColor,
+        borderWidth: Math.max(2, stamp.fontSize * 0.06),
+        borderOpacity: stamp.opacity,
+        rotate: degrees(-stamp.rotationDeg),
+      });
+    }
+
+    const mainOffsetY = subTextUpper
+      ? subSize * 0.5 - stamp.fontSize * 0.35
+      : -stamp.fontSize * 0.35;
+    const mainPos = rotateOffset(-textWidth / 2, mainOffsetY);
+
+    page.drawText(mainText, {
+      x: mainPos.x,
+      y: mainPos.y,
+      size: stamp.fontSize,
+      font: stampFont,
+      color: stampColor,
+      opacity: stamp.opacity,
+      rotate: degrees(-stamp.rotationDeg),
+    });
+
+    if (subTextUpper) {
+      const subPos = rotateOffset(-subWidth / 2, -boxHeight / 2 + padY);
+      page.drawText(subTextUpper, {
+        x: subPos.x,
+        y: subPos.y,
+        size: subSize,
+        font: stampFont,
+        color: stampColor,
+        opacity: stamp.opacity,
+        rotate: degrees(-stamp.rotationDeg),
       });
     }
   }

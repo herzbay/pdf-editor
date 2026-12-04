@@ -37,6 +37,7 @@ import {
   CheckSquare,
   XSquare,
   RectangleHorizontal,
+  Stamp,
 } from 'lucide-react';
 import {
   DetectedFontFamily,
@@ -46,6 +47,8 @@ import {
   RgbColor,
   ShapeOverlay,
   ShapeType,
+  StampConfigPayload,
+  StampOverlay,
   TextItemOverlay,
   TextSegment,
 } from '@/types/pdf';
@@ -62,6 +65,7 @@ import {
   normalizeImageFileToPng,
 } from '@/lib/imageUtils';
 import SignatureModal from '@/components/SignatureModal';
+import StampModal from '@/components/StampModal';
 
 interface PdfEditorWorkspaceProps {
   file: File;
@@ -75,6 +79,7 @@ interface EditorSnapshot {
   pageDrawings: Record<number, DrawStroke[]>;
   pageImages: Record<number, ImageOverlay[]>;
   pageShapes: Record<number, ShapeOverlay[]>;
+  pageStamps: Record<number, StampOverlay[]>;
 }
 
 const FONT_OPTIONS: { id: DetectedFontFamily; label: string; title: string }[] = [
@@ -266,6 +271,20 @@ function cloneShapesMap(
   return cloned;
 }
 
+function cloneStampsMap(
+  map: Record<number, StampOverlay[]>
+): Record<number, StampOverlay[]> {
+  const cloned: Record<number, StampOverlay[]> = {};
+  for (const [pageKey, stamps] of Object.entries(map)) {
+    cloned[Number(pageKey)] = stamps.map((st) => ({
+      ...st,
+      centerPdf: { ...st.centerPdf },
+      color: { ...st.color },
+    }));
+  }
+  return cloned;
+}
+
 export default function PdfEditorWorkspace({
   file,
   onResetFile,
@@ -291,6 +310,7 @@ export default function PdfEditorWorkspace({
   const [pageDrawings, setPageDrawings] = useState<Record<number, DrawStroke[]>>({});
   const [pageImages, setPageImages] = useState<Record<number, ImageOverlay[]>>({});
   const [pageShapes, setPageShapes] = useState<Record<number, ShapeOverlay[]>>({});
+  const [pageStamps, setPageStamps] = useState<Record<number, StampOverlay[]>>({});
 
   // Undo & Redo History Stacks
   const [pastHistory, setPastHistory] = useState<EditorSnapshot[]>([]);
@@ -299,8 +319,10 @@ export default function PdfEditorWorkspace({
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [activeImageId, setActiveImageId] = useState<string | null>(null);
   const [activeShapeId, setActiveShapeId] = useState<string | null>(null);
+  const [activeStampId, setActiveStampId] = useState<string | null>(null);
   const [isAddTextMode, setIsAddTextMode] = useState<boolean>(false);
   const [isSignatureModalOpen, setIsSignatureModalOpen] = useState<boolean>(false);
+  const [isStampModalOpen, setIsStampModalOpen] = useState<boolean>(false);
 
   // State Mode Draw (Pen vs Highlight Stabilo)
   const [isDrawMode, setIsDrawMode] = useState<boolean>(false);
@@ -331,6 +353,13 @@ export default function PdfEditorWorkspace({
     startPdfMouse: { x: number; y: number };
     origStartPdf: { x: number; y: number };
     origEndPdf: { x: number; y: number };
+  } | null>(null);
+
+  // State Drag Watermark / Stempel
+  const [stampDragState, setStampDragState] = useState<{
+    stampId: string;
+    startPdfMouse: { x: number; y: number };
+    origCenterPdf: { x: number; y: number };
   } | null>(null);
 
   // State Drag & Resize Gambar / Tanda Tangan
@@ -393,6 +422,7 @@ export default function PdfEditorWorkspace({
         setPageDrawings({});
         setPageImages({});
         setPageShapes({});
+        setPageStamps({});
       }
     }
     initPdf();
@@ -530,10 +560,18 @@ export default function PdfEditorWorkspace({
         pageDrawings: cloneDrawingsMap(pageDrawings),
         pageImages: cloneImagesMap(pageImages),
         pageShapes: cloneShapesMap(pageShapes),
+        pageStamps: cloneStampsMap(pageStamps),
       },
     ]);
     setFutureHistory([]);
-  }, [pagesOverlays, pageRotations, pageDrawings, pageImages, pageShapes]);
+  }, [
+    pagesOverlays,
+    pageRotations,
+    pageDrawings,
+    pageImages,
+    pageShapes,
+    pageStamps,
+  ]);
 
   const handleUndo = useCallback(() => {
     if (pastHistory.length === 0) return;
@@ -544,6 +582,7 @@ export default function PdfEditorWorkspace({
       pageDrawings: cloneDrawingsMap(pageDrawings),
       pageImages: cloneImagesMap(pageImages),
       pageShapes: cloneShapesMap(pageShapes),
+      pageStamps: cloneStampsMap(pageStamps),
     };
 
     setPastHistory((prev) => prev.slice(0, -1));
@@ -553,9 +592,11 @@ export default function PdfEditorWorkspace({
     setPageDrawings(previous.pageDrawings);
     setPageImages(previous.pageImages);
     setPageShapes(previous.pageShapes);
+    setPageStamps(previous.pageStamps);
     setActiveItemId(null);
     setActiveImageId(null);
     setActiveShapeId(null);
+    setActiveStampId(null);
   }, [
     pastHistory,
     pagesOverlays,
@@ -563,6 +604,7 @@ export default function PdfEditorWorkspace({
     pageDrawings,
     pageImages,
     pageShapes,
+    pageStamps,
   ]);
 
   const handleRedo = useCallback(() => {
@@ -574,6 +616,7 @@ export default function PdfEditorWorkspace({
       pageDrawings: cloneDrawingsMap(pageDrawings),
       pageImages: cloneImagesMap(pageImages),
       pageShapes: cloneShapesMap(pageShapes),
+      pageStamps: cloneStampsMap(pageStamps),
     };
 
     setFutureHistory((prev) => prev.slice(1));
@@ -583,9 +626,11 @@ export default function PdfEditorWorkspace({
     setPageDrawings(next.pageDrawings);
     setPageImages(next.pageImages);
     setPageShapes(next.pageShapes);
+    setPageStamps(next.pageStamps);
     setActiveItemId(null);
     setActiveImageId(null);
     setActiveShapeId(null);
+    setActiveStampId(null);
   }, [
     futureHistory,
     pagesOverlays,
@@ -593,6 +638,7 @@ export default function PdfEditorWorkspace({
     pageDrawings,
     pageImages,
     pageShapes,
+    pageStamps,
   ]);
 
   useEffect(() => {
@@ -600,6 +646,10 @@ export default function PdfEditorWorkspace({
       if (e.key === 'Escape') {
         if (isSignatureModalOpen) {
           setIsSignatureModalOpen(false);
+          return;
+        }
+        if (isStampModalOpen) {
+          setIsStampModalOpen(false);
           return;
         }
         if (croppingImage) {
@@ -611,9 +661,16 @@ export default function PdfEditorWorkspace({
         if (isShapeMode) setIsShapeMode(false);
         setActiveImageId(null);
         setActiveShapeId(null);
+        setActiveStampId(null);
         return;
       }
-      if (activeItemId || croppingImage || isSignatureModalOpen) return;
+      if (
+        activeItemId ||
+        croppingImage ||
+        isSignatureModalOpen ||
+        isStampModalOpen
+      )
+        return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -632,6 +689,7 @@ export default function PdfEditorWorkspace({
     isShapeMode,
     croppingImage,
     isSignatureModalOpen,
+    isStampModalOpen,
     handleUndo,
     handleRedo,
   ]);
@@ -648,6 +706,121 @@ export default function PdfEditorWorkspace({
     },
     [activeViewport]
   );
+
+  // --- LOGIKA WATERMARK TEKS & STEMPEL DOKUMEN ---
+  const handleApplyStampConfig = useCallback(
+    async (config: StampConfigPayload) => {
+      if (!pdfDoc) return;
+      pushHistory();
+
+      const targetPages = config.applyToAllPages
+        ? Array.from({ length: numPages }, (_, idx) => idx + 1)
+        : [currentPage];
+
+      const newStampsMap: Record<number, StampOverlay[]> = {};
+      const timestamp = Date.now();
+
+      for (const pNum of targetPages) {
+        const page = await pdfDoc.getPage(pNum);
+        const totalRot = (page.rotate + (pageRotations[pNum] || 0)) % 360;
+        const vp = page.getViewport({ scale: 1, rotation: totalRot });
+        const [centerPdfX, centerPdfY] = vp.convertToPdfPoint(
+          vp.width / 2,
+          vp.height / 2
+        );
+
+        const newStamp: StampOverlay = {
+          id: `stamp-${pNum}-${timestamp}`,
+          pageIndex: pNum - 1,
+          text: config.text,
+          subtext: config.subtext,
+          centerPdf: { x: centerPdfX, y: centerPdfY },
+          fontSize: config.fontSize,
+          rotationDeg: config.rotationDeg,
+          opacity: config.opacity,
+          color: config.color,
+          hasBorder: config.hasBorder,
+        };
+
+        newStampsMap[pNum] = [...(pageStamps[pNum] || []), newStamp];
+        if (pNum === currentPage) {
+          setActiveStampId(newStamp.id);
+        }
+      }
+
+      setPageStamps((prev) => ({
+        ...prev,
+        ...newStampsMap,
+      }));
+      setIsAddTextMode(false);
+      setIsDrawMode(false);
+      setIsShapeMode(false);
+      setActiveItemId(null);
+      setActiveImageId(null);
+      setActiveShapeId(null);
+    },
+    [pdfDoc, numPages, currentPage, pageRotations, pageStamps, pushHistory]
+  );
+
+  useEffect(() => {
+    if (!stampDragState) return;
+
+    const handleWindowPointerMove = (e: PointerEvent) => {
+      const currentPt = getPdfPointFromPointer(e.clientX, e.clientY);
+      if (!currentPt) return;
+
+      const deltaX = currentPt.x - stampDragState.startPdfMouse.x;
+      const deltaY = currentPt.y - stampDragState.startPdfMouse.y;
+
+      setPageStamps((prev) => ({
+        ...prev,
+        [currentPage]: (prev[currentPage] || []).map((st) =>
+          st.id === stampDragState.stampId
+            ? {
+                ...st,
+                centerPdf: {
+                  x: stampDragState.origCenterPdf.x + deltaX,
+                  y: stampDragState.origCenterPdf.y + deltaY,
+                },
+              }
+            : st
+        ),
+      }));
+    };
+
+    const handleWindowPointerUp = () => {
+      setStampDragState(null);
+    };
+
+    window.addEventListener('pointermove', handleWindowPointerMove);
+    window.addEventListener('pointerup', handleWindowPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handleWindowPointerMove);
+      window.removeEventListener('pointerup', handleWindowPointerUp);
+    };
+  }, [stampDragState, currentPage, getPdfPointFromPointer]);
+
+  const handleDeleteStamp = (stampId: string, deleteAllInstances = false) => {
+    pushHistory();
+    if (deleteAllInstances) {
+      const batchSuffix = stampId.split('-').pop();
+      setPageStamps((prev) => {
+        const updated: Record<number, StampOverlay[]> = {};
+        for (const [pKey, list] of Object.entries(prev)) {
+          updated[Number(pKey)] = list.filter(
+            (st) => !st.id.endsWith(`-${batchSuffix}`)
+          );
+        }
+        return updated;
+      });
+    } else {
+      setPageStamps((prev) => ({
+        ...prev,
+        [currentPage]: (prev[currentPage] || []).filter((st) => st.id !== stampId),
+      }));
+    }
+    setActiveStampId(null);
+  };
 
   // --- LOGIKA SHAPES & WHITEOUT ---
   const handleShapePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -691,7 +864,6 @@ export default function PdfEditorWorkspace({
     const dy = Math.abs(draftShape.endPdf.y - draftShape.startPdf.y);
     let finalShape = { ...draftShape };
 
-    // Jika ikon Centang / Silang hanya diklik sekali tanpa diseret, buat ukuran kotak isian default 18x18 pt
     if ((draftShape.type === 'check' || draftShape.type === 'cross') && dx < 4 && dy < 4) {
       finalShape = {
         ...finalShape,
@@ -717,7 +889,6 @@ export default function PdfEditorWorkspace({
     setDraftShape(null);
   };
 
-  // Drag memindahkan bentuk yang sudah dibuat
   useEffect(() => {
     if (!shapeDragState) return;
 
@@ -820,6 +991,7 @@ export default function PdfEditorWorkspace({
       setIsShapeMode(false);
       setActiveItemId(null);
       setActiveShapeId(null);
+      setActiveStampId(null);
       setActiveImageId(newImageId);
     },
     [activeViewport, currentPage, pushHistory, scale]
@@ -1246,6 +1418,7 @@ export default function PdfEditorWorkspace({
     setActiveItemId(null);
     setActiveImageId(null);
     setActiveShapeId(null);
+    setActiveStampId(null);
     setPageRotations((prev) => ({
       ...prev,
       [currentPage]: ((prev[currentPage] || 0) + 90) % 360,
@@ -1261,6 +1434,7 @@ export default function PdfEditorWorkspace({
       setActiveItemId(null);
       setActiveImageId(null);
       setActiveShapeId(null);
+      setActiveStampId(null);
     } else {
       setPageInput(String(currentPage));
     }
@@ -1270,10 +1444,12 @@ export default function PdfEditorWorkspace({
   const currentDrawings = pageDrawings[currentPage] || [];
   const currentImages = pageImages[currentPage] || [];
   const currentShapes = pageShapes[currentPage] || [];
+  const currentStamps = pageStamps[currentPage] || [];
 
   const activeItem = currentOverlays.find((item) => item.id === activeItemId) || null;
   const activeImage = currentImages.find((img) => img.id === activeImageId) || null;
   const activeShape = currentShapes.find((sh) => sh.id === activeShapeId) || null;
+  const activeStamp = currentStamps.find((st) => st.id === activeStampId) || null;
 
   useEffect(() => {
     if (activeItemId && editableRef.current) {
@@ -1347,10 +1523,12 @@ export default function PdfEditorWorkspace({
     setActiveItemId(null);
     setActiveImageId(null);
     setActiveShapeId(null);
+    setActiveStampId(null);
     setPageRotations({});
     setPageDrawings({});
     setPageImages({});
     setPageShapes({});
+    setPageStamps({});
     if (pdfDoc && canvasRef.current) {
       renderPageAndExtractText(pdfDoc, currentPage, canvasRef.current, scale, 0).then(
         (freshOverlays) => {
@@ -1368,11 +1546,13 @@ export default function PdfEditorWorkspace({
       const allDrawings = Object.values(pageDrawings).flat();
       const allImages = Object.values(pageImages).flat();
       const allShapes = Object.values(pageShapes).flat();
+      const allStamps = Object.values(pageStamps).flat();
       const totalChanges =
         allEditedItems.filter((i) => i.isEdited).length +
         allDrawings.length +
         allImages.length +
-        allShapes.length;
+        allShapes.length +
+        allStamps.length;
 
       const pdfBytes = await exportEditedPdf(
         originalBuffer,
@@ -1380,7 +1560,8 @@ export default function PdfEditorWorkspace({
         pageRotations,
         allDrawings,
         allImages,
-        allShapes
+        allShapes,
+        allStamps
       );
 
       const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
@@ -1401,8 +1582,13 @@ export default function PdfEditorWorkspace({
   const totalStrokesCount = Object.values(pageDrawings).flat().length;
   const totalImagesCount = Object.values(pageImages).flat().length;
   const totalShapesCount = Object.values(pageShapes).flat().length;
+  const totalStampsCount = Object.values(pageStamps).flat().length;
   const totalChangesCount =
-    totalTextEdits + totalStrokesCount + totalImagesCount + totalShapesCount;
+    totalTextEdits +
+    totalStrokesCount +
+    totalImagesCount +
+    totalShapesCount +
+    totalStampsCount;
 
   const activeStyle = activeItem
     ? getStyleAtSelection(activeItem.segments, selectionRange.start, selectionRange.end)
@@ -1442,12 +1628,14 @@ export default function PdfEditorWorkspace({
             e.stopPropagation();
             setActiveItemId(null);
             setActiveImageId(null);
+            setActiveStampId(null);
             setActiveShapeId(shape.id);
           },
           onPointerDown: (e: React.PointerEvent) => {
             e.stopPropagation();
             setActiveItemId(null);
             setActiveImageId(null);
+            setActiveStampId(null);
             setActiveShapeId(shape.id);
             const pt = getPdfPointFromPointer(e.clientX, e.clientY);
             if (!pt) return;
@@ -1507,7 +1695,6 @@ export default function PdfEditorWorkspace({
 
         {shape.type === 'line' && (
           <g>
-            {/* Hitbox transparan lebar agar garis mudah diklik */}
             <line
               x1={sx1}
               y1={sy1}
@@ -1624,7 +1811,6 @@ export default function PdfEditorWorkspace({
           </g>
         )}
 
-        {/* Bingkai seleksi saat bentuk diklik */}
         {isSelected && shape.type !== 'whiteout' && (
           <rect
             x={minX - 4}
@@ -1742,6 +1928,7 @@ export default function PdfEditorWorkspace({
               setActiveItemId(null);
               setActiveImageId(null);
               setActiveShapeId(null);
+              setActiveStampId(null);
               setCurrentPage((p) => p - 1);
             }}
             className="p-1.5 rounded hover:bg-white hover:text-red-700 disabled:opacity-40 transition"
@@ -1776,6 +1963,7 @@ export default function PdfEditorWorkspace({
               setActiveItemId(null);
               setActiveImageId(null);
               setActiveShapeId(null);
+              setActiveStampId(null);
               setCurrentPage((p) => p + 1);
             }}
             className="p-1.5 rounded hover:bg-white hover:text-red-700 disabled:opacity-40 transition"
@@ -1887,6 +2075,7 @@ export default function PdfEditorWorkspace({
             setActiveItemId(null);
             setActiveImageId(null);
             setActiveShapeId(null);
+            setActiveStampId(null);
           }}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
             isAddTextMode
@@ -1909,6 +2098,7 @@ export default function PdfEditorWorkspace({
             setActiveItemId(null);
             setActiveImageId(null);
             setActiveShapeId(null);
+            setActiveStampId(null);
           }}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
             isDrawMode
@@ -1931,6 +2121,7 @@ export default function PdfEditorWorkspace({
             setActiveItemId(null);
             setActiveImageId(null);
             setActiveShapeId(null);
+            setActiveStampId(null);
           }}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
             isShapeMode
@@ -1952,6 +2143,7 @@ export default function PdfEditorWorkspace({
             setIsShapeMode(false);
             setActiveItemId(null);
             setActiveShapeId(null);
+            setActiveStampId(null);
             imageInputRef.current?.click();
           }}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
@@ -1970,6 +2162,7 @@ export default function PdfEditorWorkspace({
             setIsShapeMode(false);
             setActiveItemId(null);
             setActiveShapeId(null);
+            setActiveStampId(null);
             setIsSignatureModalOpen(true);
           }}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
@@ -1977,6 +2170,25 @@ export default function PdfEditorWorkspace({
         >
           <Signature className="w-3.5 h-3.5" />
           Signature
+        </button>
+
+        {/* Tombol Watermark & Stempel: Stamp */}
+        <button
+          type="button"
+          onClick={() => {
+            setIsAddTextMode(false);
+            setIsDrawMode(false);
+            setIsShapeMode(false);
+            setActiveItemId(null);
+            setActiveImageId(null);
+            setActiveShapeId(null);
+            setIsStampModalOpen(true);
+          }}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
+          title="Tambahkan Watermark Teks atau Stempel Dokumen"
+        >
+          <Stamp className="w-3.5 h-3.5" />
+          Stamp
         </button>
 
         <div className="h-5 w-[1px] bg-slate-300" />
@@ -2183,6 +2395,34 @@ export default function PdfEditorWorkspace({
               </>
             )}
           </>
+        ) : activeStamp ? (
+          /* KONTROL KHUSUS SAAT WATERMARK / STEMPEL DIPILIH */
+          <>
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+              Seret stempel untuk memindah posisi
+            </span>
+
+            <button
+              type="button"
+              onClick={() => handleDeleteStamp(activeStamp.id, false)}
+              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
+              title="Hapus stempel di halaman ini"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Hapus Watermark
+            </button>
+
+            {numPages > 1 && (
+              <button
+                type="button"
+                onClick={() => handleDeleteStamp(activeStamp.id, true)}
+                className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-red-50 hover:text-red-700 border border-slate-300 rounded-md transition cursor-pointer"
+                title="Hapus stempel seri ini dari seluruh halaman"
+              >
+                Hapus Semua Halaman
+              </button>
+            )}
+          </>
         ) : activeShape ? (
           /* KONTROL KHUSUS SAAT BENTUK / WHITEOUT DIPILIH */
           <>
@@ -2374,8 +2614,8 @@ export default function PdfEditorWorkspace({
         ) : (
           <span className="text-xs text-red-900">
             Ketuk teks untuk mengedit, atau gunakan <strong>+ Text</strong>,{' '}
-            <strong>Draw</strong>, <strong>Shapes</strong>, <strong>+ Image</strong> &{' '}
-            <strong>Signature</strong>.
+            <strong>Draw</strong>, <strong>Shapes</strong>, <strong>+ Image</strong>,{' '}
+            <strong>Signature</strong> & <strong>Stamp</strong>.
           </span>
         )}
       </div>
@@ -2388,6 +2628,7 @@ export default function PdfEditorWorkspace({
           setActiveItemId(null);
           setActiveImageId(null);
           setActiveShapeId(null);
+          setActiveStampId(null);
           setIsAddTextMode(false);
         }}
       >
@@ -2501,6 +2742,7 @@ export default function PdfEditorWorkspace({
 
                     setActiveImageId(null);
                     setActiveShapeId(null);
+                    setActiveStampId(null);
                     if (activeItemId !== item.id) {
                       setActiveItemId(item.id);
                       const fullLen = item.segments.reduce(
@@ -2606,6 +2848,7 @@ export default function PdfEditorWorkspace({
                     if (isOverlayPointerBlocked) return;
                     setActiveItemId(null);
                     setActiveShapeId(null);
+                    setActiveStampId(null);
                     setIsAddTextMode(false);
                     setActiveImageId(img.id);
                   }}
@@ -2614,6 +2857,7 @@ export default function PdfEditorWorkspace({
                     e.stopPropagation();
                     setActiveItemId(null);
                     setActiveShapeId(null);
+                    setActiveStampId(null);
                     setIsAddTextMode(false);
                     setActiveImageId(img.id);
                     pushHistory();
@@ -2678,7 +2922,99 @@ export default function PdfEditorWorkspace({
             })}
           </div>
 
-          {/* Layer 4: SVG Vector Layer (Shapes, Whiteout, Pen & Highlight) */}
+          {/* Layer 4: Overlay Watermark Teks & Stempel Dokumen */}
+          {activeViewport && (
+            <div className="absolute inset-0 pointer-events-none overflow-hidden">
+              {currentStamps.map((stamp) => {
+                const [cx, cy] = activeViewport.convertToViewportPoint(
+                  stamp.centerPdf.x,
+                  stamp.centerPdf.y
+                );
+                const cssColor = `rgb(${Math.round(stamp.color.r * 255)}, ${Math.round(
+                  stamp.color.g * 255
+                )}, ${Math.round(stamp.color.b * 255)})`;
+                const isStampSelected = activeStampId === stamp.id;
+                const scaledFont = stamp.fontSize * scale;
+                const scaledSub = Math.max(10, Math.round(stamp.fontSize * 0.28)) * scale;
+
+                return (
+                  <div
+                    key={stamp.id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (isOverlayPointerBlocked) return;
+                      setActiveItemId(null);
+                      setActiveImageId(null);
+                      setActiveShapeId(null);
+                      setIsAddTextMode(false);
+                      setActiveStampId(stamp.id);
+                    }}
+                    onPointerDown={(e) => {
+                      if (isOverlayPointerBlocked) return;
+                      e.stopPropagation();
+                      setActiveItemId(null);
+                      setActiveImageId(null);
+                      setActiveShapeId(null);
+                      setIsAddTextMode(false);
+                      setActiveStampId(stamp.id);
+                      const pt = getPdfPointFromPointer(e.clientX, e.clientY);
+                      if (!pt) return;
+                      pushHistory();
+                      setStampDragState({
+                        stampId: stamp.id,
+                        startPdfMouse: pt,
+                        origCenterPdf: { ...stamp.centerPdf },
+                      });
+                    }}
+                    style={{
+                      position: 'absolute',
+                      left: `${cx}px`,
+                      top: `${cy}px`,
+                      transform: `translate(-50%, -50%) rotate(${stamp.rotationDeg}deg)`,
+                      opacity: stamp.opacity,
+                      color: cssColor,
+                      borderColor: stamp.hasBorder ? cssColor : 'transparent',
+                      borderWidth: stamp.hasBorder
+                        ? `${Math.max(2, stamp.fontSize * 0.06) * scale}px`
+                        : '0px',
+                      padding: `${8 * scale}px ${14 * scale}px`,
+                      touchAction: 'none',
+                    }}
+                    className={`select-none flex flex-col items-center justify-center whitespace-nowrap ${
+                      isOverlayPointerBlocked
+                        ? 'pointer-events-none'
+                        : 'pointer-events-auto cursor-move'
+                    } ${
+                      isStampSelected
+                        ? 'ring-2 ring-offset-2 ring-red-700 z-20'
+                        : 'hover:ring-1 hover:ring-red-400 z-14'
+                    }`}
+                  >
+                    <span
+                      style={{ fontSize: `${scaledFont}px`, lineHeight: 1 }}
+                      className="font-bold tracking-wider uppercase font-sans"
+                    >
+                      {stamp.text}
+                    </span>
+                    {stamp.subtext && (
+                      <span
+                        style={{
+                          fontSize: `${scaledSub}px`,
+                          marginTop: `${4 * scale}px`,
+                          lineHeight: 1,
+                        }}
+                        className="font-bold tracking-widest uppercase font-sans"
+                      >
+                        {stamp.subtext}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Layer 5: SVG Vector Layer (Shapes, Whiteout, Pen & Highlight) */}
           <svg
             onPointerDown={(e) => {
               if (isDrawMode) handleDrawPointerDown(e);
@@ -2732,6 +3068,15 @@ export default function PdfEditorWorkspace({
         onApplySignature={(dataUrl, width, height) => {
           placePngOverlayOnPage(dataUrl, width, height, 140);
         }}
+      />
+
+      {/* Modal Watermark Teks & Stempel Dokumen */}
+      <StampModal
+        isOpen={isStampModalOpen}
+        totalPages={numPages || 1}
+        currentPage={currentPage}
+        onClose={() => setIsStampModalOpen(false)}
+        onApplyStamp={handleApplyStampConfig}
       />
 
       {/* Modal Potong Gambar (Crop Image) */}
