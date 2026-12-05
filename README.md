@@ -1,36 +1,105 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+<div align="center">
+  <img src="./public/logoEditinPDF.png" alt="Logo editinPDF" width="88" height="88" />
+  <h1>editinPDF</h1>
+  <p>
+    <strong>Edit Dokumen PDF Langsung di Browser — Cepat, Praktis, & 100% Privat Tanpa Unggah ke Server</strong>
+  </p>
 
-## Getting Started
+  <!-- Tech Stack Badges -->
+  <p>
+    <img src="https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js" />
+    <img src="https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React" />
+    <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
+    <img src="https://img.shields.io/badge/PDF.js-EC1C24?style=for-the-badge&logo=adobeacrobatreader&logoColor=white" alt="PDF.js" />
+    <img src="https://img.shields.io/badge/pdf--lib-B91C1C?style=for-the-badge&logo=files&logoColor=white" alt="pdf-lib" />
+  </p>
 
-First, run the development server:
+  <p>
+    <img src="https://img.shields.io/badge/Client--Side_Processing-100%25_Local-10B981?style=flat-square" alt="100% Local" />
+    <img src="https://img.shields.io/badge/License-Non--Commercial_Only-B91C1C?style=flat-square" alt="Non-Commercial License" />
+  </p>
+</div>
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+---
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Tentang Aplikasi
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**editinPDF** adalah aplikasi web editor PDF berbasis browser (*client-side*) yang dirancang untuk mempermudah proses penyuntingan dokumen PDF sehari-hari tanpa perlu menginstal perangkat lunak berat maupun mengunggah dokumen sensitif ke server eksternal.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Tujuan & Manfaat
+- **Privasi Terjaga 100%:** Seluruh proses pembacaan, penyuntingan, hingga ekspor file PDF berjalan sepenuhnya di memori perangkat pengguna (*browser*). File Anda tidak pernah dikirim atau disimpan di server mana pun.
+- **Efisiensi Waktu:** Mengoreksi salah ketik (*typo*), mengisi formulir, membubuhkan tanda tangan, hingga menambahkan stempel dokumen selesai dalam hitungan detik.
+- **Ringan & Responsif:** Dapat digunakan dengan nyaman baik melalui desktop maupun perangkat mobile tanpa hambatan.
 
-## Learn More
+---
 
-To learn more about Next.js, take a look at the following resources:
+## Fitur Utama
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Kategori | Kemampuan |
+| :--- | :--- |
+| **Edit & Tambah Teks** | Ketuk langsung teks asli pada PDF untuk mengubah isi, mengatur jenis font (*Serif, Sans, Mono*), ukuran, **Bold**, *Italic*, warna teks, hingga menggeser posisi teks secara presisi. |
+| **Draw & Stabilo** | Mode coret-coret bebas (*Pen*) dan penstabilo (*Highlight*) dengan pilihan warna serta ketebalan garis untuk menandai revisi dokumen. |
+| **Shapes & Whiteout** | Menyisipkan bentuk kotak, lingkaran, garis, panah, tanda centang/silang formulir, serta blok **Whiteout** untuk menutup bagian dokumen yang tidak diinginkan. |
+| **Sisipkan Gambar** | Menambahkan gambar (`PNG`, `JPG`, `WebP`) lengkap dengan fitur geser posisi, ubah ukuran (*resize*), dan potong gambar (*crop*). |
+| **Tanda Tangan Digital** | Membuat tanda tangan langsung di kanvas *Signature Pad* atau mengunggah gambar tanda tangan untuk ditempelkan ke dokumen. |
+| **Watermark & Stempel** | Menambahkan watermark teks diagonal maupun stempel resmi (*Approved, Confidential, Draft*, dsb.) pada satu halaman atau seluruh halaman sekaligus. |
+| **Manajemen Halaman & Ekspor** | Navigasi halaman cepat, zoom (`±25%`), *Fit to Page*, rotasi halaman `90°`, *Undo/Redo* bertingkat, serta opsi ekspor **Ukuran Kecil (Kompresi)** atau **Kualitas Tinggi (HD)**. |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+---
 
-## Deploy on Vercel
+## Tampilan Aplikasi
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+<div align="center">
+  <table>
+    <tr>
+      <td align="center">
+        <img src="./public/screenshots/berandaEditinPDF.png" alt="Tampilan Beranda editinPDF" width="800" />
+        <br />
+        <sub><b>Halaman Beranda</b> — Area unggah dokumen PDF (Drag & Drop) dengan pemrosesan 100% lokal di browser.</sub>
+      </td>
+    </tr>
+  </table>
+</div>
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+---
+
+## Cara Penggunaan
+
+1. **Unggah Dokumen PDF**
+   Buka halaman utama **editinPDF**, lalu pilih atau seret (*drag & drop*) file `.pdf` dari perangkat Anda.
+2. **Pilih Alat Penyuntingan**
+   - Ketuk langsung pada baris teks mana pun di dokumen untuk mengedit teks yang sudah ada.
+   - Atau pilih tool pada toolbar atas: **Text**, **Draw**, **Shapes**, **Image**, **Signature**, maupun **Stamp**.
+3. **Atur Posisi & Gaya**
+   Gunakan sub-toolbar untuk menyesuaikan font, ukuran, warna, ketebalan garis, atau seret elemen untuk memindahkan posisinya.
+4. **Simpan & Unduh Hasil**
+   Klik tombol **Simpan PDF** di pojok kanan atas, pilih kualitas output (**Ukuran Kecil** atau **Kualitas Tinggi**), lalu klik **Unduh Hasil PDF**.
+
+---
+
+## Teknologi yang Digunakan
+
+- **[Next.js](https://nextjs.org/) & [React](https://react.dev/)** — Framework utama antarmuka aplikasi web modern dan reaktif.
+- **[TypeScript](https://www.typescriptlang.org/)** — Pengetikan statis untuk menjaga keandalan struktur data koordinat PDF dan state editor.
+- **[Tailwind CSS](https://tailwindcss.com/)** — Styling antarmuka yang bersih, cepat, dan responsif di berbagai ukuran layar.
+- **[PDF.js (`pdfjs-dist`)](https://mozilla.github.io/pdf.js/)** — Merender halaman dokumen PDF ke kanvas HTML5 sekaligus mengekstrak posisi dan properti teks asli.
+- **[pdf-lib](https://pdf-lib.js.org/)** — Memodifikasi struktur dokumen PDF asli dan menyematkan perubahan (teks, vektor, gambar, rotasi) menjadi file `.pdf` baru langsung di browser.
+- **[Lucide React](https://lucide.dev/)** — Koleksi ikon antarmuka yang tajam dan konsisten.
+
+---
+
+## Lisensi & Ketentuan Penggunaan
+
+```text
+Copyright (c) 2026 Bayu Herlambang. All Rights Reserved.
+
+NON-COMMERCIAL LICENSE (LISENSI NON-KOMERSIAL)
+
+1. Kode sumber (source code) dalam repositori ini disediakan hanya untuk tujuan
+   pembelajaran, referensi portofolio, dan penggunaan pribadi (non-komersial).
+2. DILARANG KERAS memperjualbelikan, menyewakan, mendistribusikan ulang untuk
+   keuntungan finansial, atau menggunakan sebagian maupun seluruh kode ini
+   dalam produk/layanan komersial tanpa izin tertulis dari pengembang.
+3. Segala bentuk penggunaan ulang untuk keperluan edukasi wajib menyertakan
+   atribusi kepada pengembang asli.
