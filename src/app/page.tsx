@@ -267,7 +267,6 @@ export default function HomePage() {
             downloadUrl={savedResult.downloadUrl}
             originalFileName={selectedFile.name}
             editedCount={savedResult.editedCount}
-            lang={lang}
             onClose={handleCloseModal}
           />
         )}

@@ -39,7 +39,6 @@ import {
   XSquare,
   RectangleHorizontal,
   Stamp,
-  Languages,
 } from 'lucide-react';
 import {
   DetectedFontFamily,
@@ -76,8 +75,6 @@ interface PdfEditorWorkspaceProps {
   onSaveComplete: (downloadUrl: string, editedCount: number) => void;
 }
 
-type UiLang = 'id' | 'en';
-
 interface EditorSnapshot {
   pageRotations: Record<number, number>;
   pagesOverlays: Record<number, TextItemOverlay[]>;
@@ -87,161 +84,6 @@ interface EditorSnapshot {
   pageStamps: Record<number, StampOverlay[]>;
 }
 
-const UI_TEXT = {
-  id: {
-    changeFile: 'Ganti File',
-    editedBadge: 'diubah',
-    prevPage: 'Halaman Sebelumnya',
-    nextPage: 'Halaman Berikutnya',
-    pageShort: 'Hal',
-    pageAria: 'Nomor Halaman',
-    zoomOut: 'Perkecil (Zoom Out)',
-    zoomIn: 'Perbesar (Zoom In)',
-    fitTitle: 'Sesuaikan Ukuran dengan Layar (Fit to Page)',
-    rotateTitle: 'Putar Halaman 90° Searah Jarum Jam',
-    undoTitle: 'Undo (Batalkan perubahan terakhir)',
-    redoTitle: 'Redo (Kembalikan perubahan yang dibatalkan)',
-    resetTitle: 'Reset seluruh perubahan ke dokumen asli',
-    savePdf: 'Save PDF',
-    chooseQuality: 'Pilih Kualitas & Ukuran File',
-    compressedTitle: 'Ukuran Kecil (Kompresi)',
-    recommended: 'Rekomendasi',
-    compressedDesc: 'Resolusi gambar dioptimalkan agar file ringan.',
-    highTitle: 'Kualitas Tinggi (HD)',
-    highDesc: 'Mempertahankan resolusi asli tanpa kompresi, cocok untuk cetak (print).',
-    cancel: 'Batal',
-    addTextTitle: 'Klik lalu ketuk di mana saja pada dokumen untuk menambah teks baru',
-    doneDraw: 'Selesai Draw',
-    drawTitle: 'Aktifkan mode coret-coret atau stabilo highlight revisi',
-    doneShapes: 'Selesai Shapes',
-    shapesTitle: 'Tambahkan Kotak, Lingkaran, Panah, Centang Formulir, atau Whiteout Penutup',
-    addImageTitle: 'Sisipkan gambar (PNG/JPG/WebP)',
-    signatureTitle: 'Buat atau tempel tanda tangan digital',
-    stampTitle: 'Tambahkan Watermark Teks atau Stempel Dokumen',
-    clearDrawings: 'Hapus Coretan',
-    dragStampHint: 'Seret stempel untuk memindah posisi',
-    deleteWatermark: 'Hapus Watermark',
-    deleteWatermarkTitle: 'Hapus stempel di halaman ini',
-    deleteAllPages: 'Hapus Semua Halaman',
-    deleteAllPagesTitle: 'Hapus stempel seri ini dari seluruh halaman',
-    dragShapeHint: 'Seret bentuk untuk memindah posisi',
-    deleteShape: 'Hapus Bentuk',
-    deleteShapeTitle: 'Hapus bentuk ini',
-    imageHint: 'Seret untuk memindah · Tarik sudut kanan bawah untuk ukuran',
-    cropTitle: 'Potong (Crop) bagian gambar',
-    delete: 'Hapus',
-    deleteElementTitle: 'Hapus elemen ini',
-    targetSelectedText: 'Target: Teks Diblok',
-    targetWholeLine: 'Target: Seluruh Baris',
-    decreaseFont: 'Perkecil Ukuran Font',
-    increaseFont: 'Perbesar Ukuran Font',
-    boldTitle: 'Tebal (Bold)',
-    italicTitle: 'Miring (Italic)',
-    colorPrefix: 'Warna',
-    deleteTextTitle: 'Hapus teks ini dari dokumen',
-    addTextBanner: 'Ketuk di area mana pun pada halaman PDF untuk menyisipkan teks baru.',
-    defaultBannerPrefix: 'Ketuk teks untuk mengedit, atau gunakan',
-    defaultBannerAnd: '&',
-    dragTextTitle: 'Seret untuk menggeser posisi teks',
-    resizeHandleTitle: 'Tarik untuk mengubah ukuran',
-    cropModalTitle: 'Potong Gambar (Crop)',
-    leftEdge: 'Batas Kiri',
-    areaWidth: 'Lebar Area',
-    topEdge: 'Batas Atas',
-    areaHeight: 'Tinggi Area',
-    applyCrop: 'Terapkan Crop',
-    newTextDefault: 'Teks baru',
-    alertSaveError: 'Terjadi kesalahan saat menyimpan PDF.',
-    alertImageError: 'Gagal memuat file gambar. Pastikan format berupa PNG, JPG, atau WebP.',
-    alertCropError: 'Terjadi kesalahan saat memotong gambar.',
-    shapes: {
-      rect: 'Kotak',
-      circle: 'Lingkaran',
-      line: 'Garis',
-      arrow: 'Panah',
-      check: 'Centang',
-      cross: 'Silang',
-      whiteout: 'Whiteout',
-    },
-  },
-  en: {
-    changeFile: 'Change File',
-    editedBadge: 'edited',
-    prevPage: 'Previous Page',
-    nextPage: 'Next Page',
-    pageShort: 'Page',
-    pageAria: 'Page Number',
-    zoomOut: 'Zoom Out',
-    zoomIn: 'Zoom In',
-    fitTitle: 'Fit to Page',
-    rotateTitle: 'Rotate Page 90° Clockwise',
-    undoTitle: 'Undo last change',
-    redoTitle: 'Redo undone change',
-    resetTitle: 'Reset all changes to original document',
-    savePdf: 'Save PDF',
-    chooseQuality: 'Select File Quality & Size',
-    compressedTitle: 'Small Size (Compressed)',
-    recommended: 'Recommended',
-    compressedDesc: 'Image resolution is optimized for lightweight sharing.',
-    highTitle: 'High Quality (HD)',
-    highDesc: 'Preserves original resolution without compression, ideal for printing.',
-    cancel: 'Cancel',
-    addTextTitle: 'Click anywhere on the document to insert new text',
-    doneDraw: 'Done Draw',
-    drawTitle: 'Enable freehand pen or revision highlighter mode',
-    doneShapes: 'Done Shapes',
-    shapesTitle: 'Add Rectangle, Circle, Arrow, Form Checkmark, or Whiteout Cover',
-    addImageTitle: 'Insert image (PNG/JPG/WebP)',
-    signatureTitle: 'Create or insert digital signature',
-    stampTitle: 'Add Text Watermark or Document Stamp',
-    clearDrawings: 'Clear Drawings',
-    dragStampHint: 'Drag stamp to reposition',
-    deleteWatermark: 'Delete Watermark',
-    deleteWatermarkTitle: 'Remove stamp on this page',
-    deleteAllPages: 'Delete All Pages',
-    deleteAllPagesTitle: 'Remove this stamp series from all pages',
-    dragShapeHint: 'Drag shape to reposition',
-    deleteShape: 'Delete Shape',
-    deleteShapeTitle: 'Delete this shape',
-    imageHint: 'Drag to move · Pull bottom-right corner to resize',
-    cropTitle: 'Crop image area',
-    delete: 'Delete',
-    deleteElementTitle: 'Delete this element',
-    targetSelectedText: 'Target: Selected Text',
-    targetWholeLine: 'Target: Whole Line',
-    decreaseFont: 'Decrease Font Size',
-    increaseFont: 'Increase Font Size',
-    boldTitle: 'Bold',
-    italicTitle: 'Italic',
-    colorPrefix: 'Color',
-    deleteTextTitle: 'Delete this text from document',
-    addTextBanner: 'Click anywhere on the PDF page to insert new text.',
-    defaultBannerPrefix: 'Click any text to edit, or use',
-    defaultBannerAnd: '&',
-    dragTextTitle: 'Drag to reposition text',
-    resizeHandleTitle: 'Drag to resize',
-    cropModalTitle: 'Crop Image',
-    leftEdge: 'Left Edge',
-    areaWidth: 'Area Width',
-    topEdge: 'Top Edge',
-    areaHeight: 'Area Height',
-    applyCrop: 'Apply Crop',
-    newTextDefault: 'New text',
-    alertSaveError: 'An error occurred while saving the PDF.',
-    alertImageError: 'Failed to load image file. Please ensure format is PNG, JPG, or WebP.',
-    alertCropError: 'An error occurred while cropping the image.',
-    shapes: {
-      rect: 'Box',
-      circle: 'Circle',
-      line: 'Line',
-      arrow: 'Arrow',
-      check: 'Check',
-      cross: 'Cross',
-      whiteout: 'Whiteout',
-    },
-  },
-} as const;
-
 const FONT_OPTIONS: { id: DetectedFontFamily; label: string; title: string }[] = [
   { id: 'serif', label: 'Serif', title: 'Times New Roman (Serif)' },
   { id: 'sans', label: 'Sans', title: 'Arial / Helvetica (Sans-Serif)' },
@@ -249,51 +91,52 @@ const FONT_OPTIONS: { id: DetectedFontFamily; label: string; title: string }[] =
 ];
 
 const TEXT_COLORS = [
-  { labelId: 'Hitam', labelEn: 'Black', value: { r: 0, g: 0, b: 0 }, hex: '#000000' },
-  { labelId: 'Abu Gelap', labelEn: 'Dark Gray', value: { r: 0.25, g: 0.25, b: 0.25 }, hex: '#404040' },
-  { labelId: 'Biru Navy', labelEn: 'Navy Blue', value: { r: 0.08, g: 0.22, b: 0.55 }, hex: '#14388C' },
-  { labelId: 'Merah Tua', labelEn: 'Dark Red', value: { r: 0.72, g: 0.11, b: 0.11 }, hex: '#B91C1C' },
+  { label: 'Hitam', value: { r: 0, g: 0, b: 0 }, hex: '#000000' },
+  { label: 'Abu Gelap', value: { r: 0.25, g: 0.25, b: 0.25 }, hex: '#404040' },
+  { label: 'Biru Navy', value: { r: 0.08, g: 0.22, b: 0.55 }, hex: '#14388C' },
+  { label: 'Merah Tua', value: { r: 0.72, g: 0.11, b: 0.11 }, hex: '#B91C1C' },
 ];
 
-const PEN_COLORS: { labelId: string; labelEn: string; value: RgbColor; hex: string }[] = [
-  { labelId: 'Merah Revisi', labelEn: 'Revision Red', value: { r: 0.72, g: 0.11, b: 0.11 }, hex: '#B91C1C' },
-  { labelId: 'Hitam', labelEn: 'Black', value: { r: 0, g: 0, b: 0 }, hex: '#000000' },
-  { labelId: 'Biru', labelEn: 'Blue', value: { r: 0.09, g: 0.35, b: 0.78 }, hex: '#1759C7' },
-  { labelId: 'Hijau', labelEn: 'Green', value: { r: 0.08, g: 0.5, b: 0.24 }, hex: '#15803D' },
+const PEN_COLORS: { label: string; value: RgbColor; hex: string }[] = [
+  { label: 'Merah Revisi', value: { r: 0.72, g: 0.11, b: 0.11 }, hex: '#B91C1C' },
+  { label: 'Hitam', value: { r: 0, g: 0, b: 0 }, hex: '#000000' },
+  { label: 'Biru', value: { r: 0.09, g: 0.35, b: 0.78 }, hex: '#1759C7' },
+  { label: 'Hijau', value: { r: 0.08, g: 0.5, b: 0.24 }, hex: '#15803D' },
 ];
 
-const HIGHLIGHT_COLORS: { labelId: string; labelEn: string; value: RgbColor; hex: string }[] = [
-  { labelId: 'Stabilo Kuning', labelEn: 'Yellow Highlight', value: { r: 0.99, g: 0.88, b: 0.1 }, hex: '#FDE047' },
-  { labelId: 'Stabilo Hijau', labelEn: 'Green Highlight', value: { r: 0.52, g: 0.94, b: 0.56 }, hex: '#86EFAC' },
-  { labelId: 'Stabilo Pink', labelEn: 'Pink Highlight', value: { r: 0.98, g: 0.65, b: 0.82 }, hex: '#F9A8D4' },
-  { labelId: 'Stabilo Biru Muda', labelEn: 'Light Blue Highlight', value: { r: 0.49, g: 0.83, b: 0.99 }, hex: '#7DD3FC' },
+const HIGHLIGHT_COLORS: { label: string; value: RgbColor; hex: string }[] = [
+  { label: 'Stabilo Kuning', value: { r: 0.99, g: 0.88, b: 0.1 }, hex: '#FDE047' },
+  { label: 'Stabilo Hijau', value: { r: 0.52, g: 0.94, b: 0.56 }, hex: '#86EFAC' },
+  { label: 'Stabilo Pink', value: { r: 0.98, g: 0.65, b: 0.82 }, hex: '#F9A8D4' },
+  { label: 'Stabilo Biru Muda', value: { r: 0.49, g: 0.83, b: 0.99 }, hex: '#7DD3FC' },
 ];
 
-const PEN_SIZES: { labelId: string; labelEn: string; width: number; dotPx: number }[] = [
-  { labelId: 'Tipis (1.5pt)', labelEn: 'Thin (1.5pt)', width: 1.5, dotPx: 4 },
-  { labelId: 'Sedang (3pt)', labelEn: 'Medium (3pt)', width: 3, dotPx: 7 },
-  { labelId: 'Tebal (5pt)', labelEn: 'Thick (5pt)', width: 5, dotPx: 10 },
-  { labelId: 'Ekstra (8pt)', labelEn: 'Extra (8pt)', width: 8, dotPx: 13 },
+const PEN_SIZES: { label: string; width: number; dotPx: number }[] = [
+  { label: 'Tipis (1.5pt)', width: 1.5, dotPx: 4 },
+  { label: 'Sedang (3pt)', width: 3, dotPx: 7 },
+  { label: 'Tebal (5pt)', width: 5, dotPx: 10 },
+  { label: 'Ekstra (8pt)', width: 8, dotPx: 13 },
 ];
 
-const HIGHLIGHT_SIZES: { labelId: string; labelEn: string; width: number; dotPx: number }[] = [
-  { labelId: 'Kecil (10pt)', labelEn: 'Small (10pt)', width: 10, dotPx: 8 },
-  { labelId: 'Standar Teks (14pt)', labelEn: 'Standard Text (14pt)', width: 14, dotPx: 11 },
-  { labelId: 'Besar (20pt)', labelEn: 'Large (20pt)', width: 20, dotPx: 14 },
-  { labelId: 'Blok Paragraf (28pt)', labelEn: 'Paragraph Block (28pt)', width: 28, dotPx: 17 },
+const HIGHLIGHT_SIZES: { label: string; width: number; dotPx: number }[] = [
+  { label: 'Kecil (10pt)', width: 10, dotPx: 8 },
+  { label: 'Standar Teks (14pt)', width: 14, dotPx: 11 },
+  { label: 'Besar (20pt)', width: 20, dotPx: 14 },
+  { label: 'Blok Paragraf (28pt)', width: 28, dotPx: 17 },
 ];
 
 const SHAPE_TOOLS: {
   id: ShapeType;
+  label: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'rect', icon: Square },
-  { id: 'circle', icon: Circle },
-  { id: 'line', icon: Minus },
-  { id: 'arrow', icon: ArrowUpRight },
-  { id: 'check', icon: CheckSquare },
-  { id: 'cross', icon: XSquare },
-  { id: 'whiteout', icon: RectangleHorizontal },
+  { id: 'rect', label: 'Kotak', icon: Square },
+  { id: 'circle', label: 'Lingkaran', icon: Circle },
+  { id: 'line', label: 'Garis', icon: Minus },
+  { id: 'arrow', label: 'Panah', icon: ArrowUpRight },
+  { id: 'check', label: 'Centang', icon: CheckSquare },
+  { id: 'cross', label: 'Silang', icon: XSquare },
+  { id: 'whiteout', label: 'Whiteout', icon: RectangleHorizontal },
 ];
 
 function getCssFontFamily(family: DetectedFontFamily): string {
@@ -456,15 +299,13 @@ export default function PdfEditorWorkspace({
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const pendingSelectionRef = useRef<{ start: number; end: number } | null>(null);
 
-  const [lang, setLang] = useState<UiLang>('id');
-  const t = UI_TEXT[lang];
-
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
   const [activeViewport, setActiveViewport] = useState<PageViewport | null>(null);
   const [originalBuffer, setOriginalBuffer] = useState<ArrayBuffer | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageInput, setPageInput] = useState<string>('1');
-  const [scale, setScale] = useState<number>(1.35);
+  // Default zoom 100% (scale = 1.0), penambahan/pengurangan 25% (0.25)
+  const [scale, setScale] = useState<number>(1.0);
 
   const [pageRotations, setPageRotations] = useState<Record<number, number>>({});
   const [pagesOverlays, setPagesOverlays] = useState<Record<number, TextItemOverlay[]>>({});
@@ -561,6 +402,7 @@ export default function PdfEditorWorkspace({
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [isSaveMenuOpen, setIsSaveMenuOpen] = useState<boolean>(false);
   const saveMenuRef = useRef<HTMLDivElement | null>(null);
+  const renderChainRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     setPageInput(String(currentPage));
@@ -613,18 +455,22 @@ export default function PdfEditorWorkspace({
     if (!pdfDoc || !canvasRef.current) return;
 
     let isCancelled = false;
-    async function renderCurrentPage() {
+
+    const runRender = async () => {
+      if (isCancelled || !canvasRef.current) return;
       setIsRendering(true);
       try {
         const extracted = await renderPageAndExtractText(
-          pdfDoc!,
+          pdfDoc,
           currentPage,
-          canvasRef.current!,
+          canvasRef.current,
           scale,
           currentRotation
         );
 
-        const page = await pdfDoc!.getPage(currentPage);
+        if (isCancelled) return;
+
+        const page = await pdfDoc.getPage(currentPage);
         const totalRotation = (page.rotate + currentRotation) % 360;
         const viewport = page.getViewport({ scale, rotation: totalRotation });
 
@@ -715,13 +561,19 @@ export default function PdfEditorWorkspace({
           });
         }
       } catch (err) {
-        console.error('Gagal merender halaman:', err);
+        if (!isCancelled) {
+          console.error('Gagal merender halaman:', err);
+        }
       } finally {
         if (!isCancelled) setIsRendering(false);
       }
-    }
+    };
 
-    renderCurrentPage();
+    // Antrekan render berikutnya agar tidak pernah menabrak canvas yang sedang merender
+    renderChainRef.current = renderChainRef.current
+      .catch(() => {})
+      .then(runRender);
+
     return () => {
       isCancelled = true;
     };
@@ -1184,7 +1036,7 @@ export default function PdfEditorWorkspace({
       placePngOverlayOnPage(dataUrl, width, height, 170);
     } catch (err) {
       console.error('Gagal memuat gambar:', err);
-      alert(t.alertImageError);
+      alert('Gagal memuat file gambar. Pastikan format berupa PNG, JPG, atau WebP.');
     }
   };
 
@@ -1305,7 +1157,7 @@ export default function PdfEditorWorkspace({
       setCroppingImage(null);
     } catch (err) {
       console.error('Gagal memotong gambar:', err);
-      alert(t.alertCropError);
+      alert('Terjadi kesalahan saat memotong gambar.');
     }
   };
 
@@ -1481,7 +1333,7 @@ export default function PdfEditorWorkspace({
     pushHistory();
 
     const newId = `added-${pageIndex}-${Date.now()}`;
-    const initialText = t.newTextDefault;
+    const initialText = 'Teks baru';
     const defaultColor = { r: 0, g: 0, b: 0 };
 
     const newItem: TextItemOverlay = {
@@ -1572,8 +1424,8 @@ export default function PdfEditorWorkspace({
     const totalRotation = (page.rotate + currentRotation) % 360;
     const unscaledViewport = page.getViewport({ scale: 1, rotation: totalRotation });
 
-    const containerWidth = mainContainerRef.current.clientWidth - 64;
-    const containerHeight = mainContainerRef.current.clientHeight - 64;
+    const containerWidth = mainContainerRef.current.clientWidth - 48;
+    const containerHeight = mainContainerRef.current.clientHeight - 48;
 
     const scaleX = containerWidth / unscaledViewport.width;
     const scaleY = containerHeight / unscaledViewport.height;
@@ -1702,11 +1554,19 @@ export default function PdfEditorWorkspace({
     setPageStamps({});
 
     if (canvasRef.current) {
-      renderPageAndExtractText(pdfDoc, currentPage, canvasRef.current, scale, 0).then(
-        (freshOverlays) => {
+      renderChainRef.current = renderChainRef.current
+        .catch(() => {})
+        .then(async () => {
+          if (!canvasRef.current) return;
+          const freshOverlays = await renderPageAndExtractText(
+            pdfDoc,
+            currentPage,
+            canvasRef.current,
+            scale,
+            0
+          );
           setPagesOverlays({ [pageIndex]: freshOverlays });
-        }
-      );
+        });
     } else {
       setPagesOverlays({});
     }
@@ -1759,7 +1619,7 @@ export default function PdfEditorWorkspace({
       onSaveComplete(url, totalChanges);
     } catch (error) {
       console.error('Gagal menyimpan PDF:', error);
-      alert(t.alertSaveError);
+      alert('Terjadi kesalahan saat menyimpan PDF.');
     } finally {
       setIsExporting(false);
     }
@@ -2077,6 +1937,13 @@ export default function PdfEditorWorkspace({
   };
 
   const isOverlayPointerBlocked = isDrawMode || isShapeMode;
+  const hasSecondaryControls =
+    isShapeMode ||
+    isDrawMode ||
+    Boolean(activeStamp) ||
+    Boolean(activeShape) ||
+    Boolean(activeImage) ||
+    Boolean(activeItem && activeStyle);
 
   return (
     <div className="flex flex-col h-screen bg-slate-100">
@@ -2090,32 +1957,48 @@ export default function PdfEditorWorkspace({
       />
 
       {/* Top Navbar */}
-      <header className="bg-white border-b border-red-100 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-xs z-30">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 bg-red-700 rounded-lg flex items-center justify-center text-white font-bold text-[11px] tracking-wider shrink-0">
-            PDF
+      <header className="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shadow-2xs z-30">
+        {/* Kiri: Logo logoEditinPDF + Nama Aplikasi + Ganti File + Nama File */}
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <img
+              src="/logoEditinPDF.png"
+              alt="Logo editinPDF"
+              width={28}
+              height={28}
+              className="w-7 h-7 rounded-lg object-contain"
+            />
+            <span className="text-sm font-extrabold tracking-tight text-slate-900 hidden sm:inline">
+              editin<span className="text-red-700">PDF</span>
+            </span>
           </div>
+
+          <div className="h-4 w-[1px] bg-slate-200" />
+
           <button
+            type="button"
             onClick={onResetFile}
-            className="flex items-center gap-1.5 text-sm font-medium text-slate-700 hover:text-red-700 px-2.5 py-1.5 rounded-lg hover:bg-red-50 transition"
+            className="flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-red-700 px-2 py-1 rounded-lg hover:bg-red-50 transition cursor-pointer shrink-0"
           >
-            <FilePlus2 className="w-4 h-4" />
-            {t.changeFile}
+            <FilePlus2 className="w-3.5 h-3.5" />
+            <span>Ganti File</span>
           </button>
-          <div className="h-5 w-[1px] bg-slate-200" />
-          <span className="text-sm font-semibold text-slate-800 truncate max-w-[160px]">
+
+          <span className="hidden md:inline-block text-xs font-medium text-slate-500 truncate max-w-[150px]">
             {file.name}
           </span>
+
           {totalChangesCount > 0 && (
-            <span className="hidden sm:inline-block text-xs bg-red-100 text-red-800 px-2.5 py-0.5 rounded-full font-semibold">
-              {totalChangesCount} {t.editedBadge}
+            <span className="hidden sm:inline-block text-[11px] bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 rounded-full font-bold">
+              {totalChangesCount} diubah
             </span>
           )}
         </div>
 
-        {/* Kontrol Navigasi Halaman, Zoom, Fit & Rotate */}
-        <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 p-1 rounded-lg">
+        {/* Tengah: Kontrol Navigasi Halaman, Zoom (Default 100%, ±25%), Fit & Rotate */}
+        <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 p-1 rounded-lg">
           <button
+            type="button"
             disabled={currentPage <= 1}
             onClick={() => {
               setActiveItemId(null);
@@ -2124,14 +2007,14 @@ export default function PdfEditorWorkspace({
               setActiveStampId(null);
               setCurrentPage((p) => p - 1);
             }}
-            className="p-1.5 rounded hover:bg-white hover:text-red-700 disabled:opacity-40 transition"
-            title={t.prevPage}
+            className="p-1 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-40 transition cursor-pointer"
+            title="Halaman Sebelumnya"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
 
           <div className="flex items-center gap-1 px-1 text-xs font-semibold text-slate-700">
-            <span>{t.pageShort}</span>
+            <span className="hidden sm:inline">Hal</span>
             <input
               type="text"
               inputMode="numeric"
@@ -2144,13 +2027,14 @@ export default function PdfEditorWorkspace({
                 }
               }}
               onBlur={handlePageJumpSubmit}
-              aria-label={t.pageAria}
-              className="w-10 text-center bg-white border border-slate-300 focus:border-red-700 focus:outline-none rounded py-0.5 text-xs font-bold text-slate-900"
+              aria-label="Nomor Halaman"
+              className="w-9 text-center bg-white border border-slate-300 focus:border-red-700 focus:outline-none rounded py-0.5 text-xs font-bold text-slate-900"
             />
             <span>/ {numPages || 1}</span>
           </div>
 
           <button
+            type="button"
             disabled={currentPage >= numPages}
             onClick={() => {
               setActiveItemId(null);
@@ -2159,116 +2043,104 @@ export default function PdfEditorWorkspace({
               setActiveStampId(null);
               setCurrentPage((p) => p + 1);
             }}
-            className="p-1.5 rounded hover:bg-white hover:text-red-700 disabled:opacity-40 transition"
-            title={t.nextPage}
+            className="p-1 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-40 transition cursor-pointer"
+            title="Halaman Berikutnya"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
 
-          <div className="h-4 w-[1px] bg-slate-300 mx-1" />
+          <div className="h-4 w-[1px] bg-slate-300 mx-0.5" />
 
+          {/* Zoom Out (-25%) */}
           <button
-            onClick={() => setScale((s) => Math.max(0.5, Number((s - 0.25).toFixed(2))))}
-            className="p-1.5 rounded hover:bg-white hover:text-red-700 transition"
-            title={t.zoomOut}
+            type="button"
+            onClick={() =>
+              setScale((s) => Math.max(0.5, Number((s - 0.25).toFixed(2))))
+            }
+            disabled={scale <= 0.5}
+            className="p-1 rounded bg-white border border-slate-200 text-slate-800 hover:bg-red-50 hover:text-red-700 hover:border-red-200 disabled:opacity-40 transition cursor-pointer"
+            title="Perkecil (-25%)"
           >
-            <ZoomOut className="w-4 h-4" />
+            <ZoomOut className="w-4 h-4 stroke-[2.2]" />
           </button>
-          <span className="text-xs font-semibold px-1 text-slate-700 min-w-[42px] text-center">
+
+          {/* Persentase Zoom (Klik untuk reset ke 100%) */}
+          <button
+            type="button"
+            onClick={() => setScale(1.0)}
+            title="Reset Zoom ke 100%"
+            className="text-xs font-extrabold px-1.5 text-slate-800 hover:text-red-700 min-w-[44px] text-center tabular-nums cursor-pointer"
+          >
             {Math.round(scale * 100)}%
-          </span>
-          <button
-            onClick={() => setScale((s) => Math.min(3, Number((s + 0.25).toFixed(2))))}
-            className="p-1.5 rounded hover:bg-white hover:text-red-700 transition"
-            title={t.zoomIn}
-          >
-            <ZoomIn className="w-4 h-4" />
           </button>
 
-          <div className="h-4 w-[1px] bg-slate-300 mx-1" />
+          {/* Zoom In (+25%) */}
+          <button
+            type="button"
+            onClick={() =>
+              setScale((s) => Math.min(3, Number((s + 0.25).toFixed(2))))
+            }
+            disabled={scale >= 3}
+            className="p-1 rounded bg-white border border-slate-200 text-slate-800 hover:bg-red-50 hover:text-red-700 hover:border-red-200 disabled:opacity-40 transition cursor-pointer"
+            title="Perbesar (+25%)"
+          >
+            <ZoomIn className="w-4 h-4 stroke-[2.2]" />
+          </button>
+
+          <div className="h-4 w-[1px] bg-slate-300 mx-0.5 hidden sm:block" />
 
           <button
+            type="button"
             onClick={handleFitToPage}
-            className="flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold text-slate-700 hover:bg-white hover:text-red-700 transition"
-            title={t.fitTitle}
+            className="hidden sm:flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold text-slate-700 hover:bg-white hover:text-red-700 transition cursor-pointer"
+            title="Sesuaikan Ukuran dengan Layar (Fit to Page)"
           >
             <Maximize2 className="w-3.5 h-3.5" />
             <span className="hidden md:inline">Fit</span>
           </button>
 
           <button
+            type="button"
             onClick={handleRotatePage}
-            className="flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold text-slate-700 hover:bg-white hover:text-red-700 transition"
-            title={t.rotateTitle}
+            className="flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold text-slate-700 hover:bg-white hover:text-red-700 transition cursor-pointer"
+            title="Putar Halaman 90° Searah Jarum Jam"
           >
             <RotateCw className="w-3.5 h-3.5" />
             <span className="hidden md:inline">Rotate</span>
           </button>
         </div>
 
-        {/* Aksi Language Switch (ID/EN), Undo, Redo, Reset All & Save PDF */}
+        {/* Kanan: Undo, Redo, Reset & Save PDF */}
         <div className="flex items-center gap-1.5">
-          {/* Language Switcher ID / EN */}
-          <div
-            className="flex items-center bg-slate-50 border border-slate-200 p-0.5 rounded-lg mr-1"
-            role="group"
-            aria-label="Language Switcher"
-          >
-            <span className="px-1.5 text-slate-400 hidden lg:inline-flex items-center">
-              <Languages className="w-3.5 h-3.5" />
-            </span>
+          <div className="flex items-center bg-slate-50 border border-slate-200 p-0.5 rounded-lg">
             <button
               type="button"
-              onClick={() => setLang('id')}
-              className={`px-2 py-1 text-[11px] font-bold rounded transition cursor-pointer ${
-                lang === 'id'
-                  ? 'bg-red-700 text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-red-700'
-              }`}
-              title="Bahasa Indonesia"
-            >
-              ID
-            </button>
-            <button
-              type="button"
-              onClick={() => setLang('en')}
-              className={`px-2 py-1 text-[11px] font-bold rounded transition cursor-pointer ${
-                lang === 'en'
-                  ? 'bg-red-700 text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-red-700'
-              }`}
-              title="English"
-            >
-              EN
-            </button>
-          </div>
-
-          <div className="flex items-center bg-slate-50 border border-slate-200 p-0.5 rounded-lg mr-1">
-            <button
               onClick={handleUndo}
               disabled={pastHistory.length === 0}
-              className="p-1.5 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition"
-              title={t.undoTitle}
+              className="p-1.5 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
+              title="Undo (Batalkan perubahan terakhir)"
             >
               <Undo2 className="w-4 h-4" />
             </button>
             <button
+              type="button"
               onClick={handleRedo}
               disabled={futureHistory.length === 0}
-              className="p-1.5 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition"
-              title={t.redoTitle}
+              className="p-1.5 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
+              title="Redo (Kembalikan perubahan yang dibatalkan)"
             >
               <Redo2 className="w-4 h-4" />
             </button>
           </div>
 
           <button
+            type="button"
             onClick={handleResetAll}
             disabled={totalChangesCount === 0}
-            className="flex items-center gap-1 px-2.5 py-1.5 text-xs sm:text-sm font-medium text-slate-700 hover:text-red-700 hover:bg-red-50 disabled:opacity-40 rounded-lg transition"
-            title={t.resetTitle}
+            className="flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:text-red-700 hover:bg-red-50 disabled:opacity-40 rounded-lg transition cursor-pointer"
+            title="Reset seluruh perubahan ke dokumen asli"
           >
-            <RotateCcw className="w-4 h-4" />
+            <RotateCcw className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Reset</span>
           </button>
 
@@ -2277,14 +2149,14 @@ export default function PdfEditorWorkspace({
               type="button"
               onClick={() => setIsSaveMenuOpen((prev) => !prev)}
               disabled={isExporting}
-              className="flex items-center gap-2 px-4 py-2 bg-red-700 hover:bg-red-800 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-sm disabled:opacity-50 transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-red-700 hover:bg-red-800 text-white text-xs font-bold rounded-lg shadow-xs disabled:opacity-50 transition cursor-pointer"
             >
               {isExporting ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <Save className="w-4 h-4" />
+                <Save className="w-3.5 h-3.5" />
               )}
-              <span>{t.savePdf}</span>
+              <span>Save PDF</span>
               <ChevronDown
                 className={`w-3.5 h-3.5 transition-transform ${
                   isSaveMenuOpen ? 'rotate-180' : ''
@@ -2295,7 +2167,7 @@ export default function PdfEditorWorkspace({
             {isSaveMenuOpen && !isExporting && (
               <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-slate-200 p-1.5 z-50">
                 <div className="px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  {t.chooseQuality}
+                  Pilih Kualitas & Ukuran File
                 </div>
 
                 <button
@@ -2305,14 +2177,14 @@ export default function PdfEditorWorkspace({
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-800 group-hover:text-red-700">
-                      {t.compressedTitle}
+                      Ukuran Kecil (Kompresi)
                     </span>
                     <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      {t.recommended}
+                      Rekomendasi
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-snug">
-                    {t.compressedDesc}
+                    Resolusi gambar dioptimalkan agar file ringan.
                   </p>
                 </button>
 
@@ -2324,10 +2196,10 @@ export default function PdfEditorWorkspace({
                   className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-red-50 transition flex flex-col gap-0.5 cursor-pointer group"
                 >
                   <span className="text-xs font-bold text-slate-800 group-hover:text-red-700">
-                    {t.highTitle}
+                    Kualitas Tinggi (HD)
                   </span>
                   <p className="text-[11px] text-slate-500 leading-snug">
-                    {t.highDesc}
+                    Mempertahankan resolusi asli tanpa kompresi, cocok untuk cetak (print).
                   </p>
                 </button>
               </div>
@@ -2336,577 +2208,592 @@ export default function PdfEditorWorkspace({
         </div>
       </header>
 
-      {/* Secondary Toolbar */}
+      {/* Secondary Toolbar: Panduan di Atas -> Tools -> Opsi Style di Bawah */}
       <div
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-center gap-2 z-20 min-h-[46px]"
+        className="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 flex flex-col items-center justify-center z-20"
       >
-        {/* Tombol Mode: + Text */}
-        <button
-          type="button"
-          onClick={() => {
-            setIsAddTextMode((prev) => !prev);
-            setIsDrawMode(false);
-            setIsShapeMode(false);
-            setActiveItemId(null);
-            setActiveImageId(null);
-            setActiveShapeId(null);
-            setActiveStampId(null);
-          }}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
-            isAddTextMode
-              ? 'bg-red-700 text-white border-red-700 shadow-xs'
-              : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200'
-          }`}
-          title={t.addTextTitle}
-        >
-          <Type className="w-3.5 h-3.5" />
-          {isAddTextMode ? t.cancel : '+ Text'}
-        </button>
+        {/* Kalimat Panduan di Atas Deretan Tools */}
+        <p className="text-[11px] sm:text-xs font-medium text-slate-600 text-center mb-1.5">
+          {isAddTextMode
+            ? 'Ketuk di area mana pun pada halaman PDF untuk menyisipkan teks baru.'
+            : 'Ketuk teks untuk mengedit, atau gunakan tool yang tersedia'}
+        </p>
 
-        {/* Tombol Mode: Draw */}
-        <button
-          type="button"
-          onClick={() => {
-            setIsDrawMode((prev) => !prev);
-            setIsAddTextMode(false);
-            setIsShapeMode(false);
-            setActiveItemId(null);
-            setActiveImageId(null);
-            setActiveShapeId(null);
-            setActiveStampId(null);
-          }}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
-            isDrawMode
-              ? 'bg-red-700 text-white border-red-700 shadow-xs'
-              : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200'
-          }`}
-          title={t.drawTitle}
-        >
-          <PenTool className="w-3.5 h-3.5" />
-          {isDrawMode ? t.doneDraw : 'Draw'}
-        </button>
+        {/* Baris Tools: Text, Draw, Shapes, Image, Signature, Stamp */}
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
+          {/* Tool 1: Text */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsAddTextMode((prev) => !prev);
+              setIsDrawMode(false);
+              setIsShapeMode(false);
+              setActiveItemId(null);
+              setActiveImageId(null);
+              setActiveShapeId(null);
+              setActiveStampId(null);
+            }}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+              isAddTextMode
+                ? 'bg-red-700 text-white border-red-700 shadow-2xs'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200'
+            }`}
+            title="Klik lalu ketuk di mana saja pada dokumen untuk menambah teks baru"
+          >
+            <Type className="w-3.5 h-3.5" />
+            <span>{isAddTextMode ? 'Batal' : 'Text'}</span>
+          </button>
 
-        {/* Tombol Mode: Shapes & Whiteout */}
-        <button
-          type="button"
-          onClick={() => {
-            setIsShapeMode((prev) => !prev);
-            setIsAddTextMode(false);
-            setIsDrawMode(false);
-            setActiveItemId(null);
-            setActiveImageId(null);
-            setActiveShapeId(null);
-            setActiveStampId(null);
-          }}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
-            isShapeMode
-              ? 'bg-red-700 text-white border-red-700 shadow-xs'
-              : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200'
-          }`}
-          title={t.shapesTitle}
-        >
-          <Shapes className="w-3.5 h-3.5" />
-          {isShapeMode ? t.doneShapes : 'Shapes'}
-        </button>
+          {/* Tool 2: Draw */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsDrawMode((prev) => !prev);
+              setIsAddTextMode(false);
+              setIsShapeMode(false);
+              setActiveItemId(null);
+              setActiveImageId(null);
+              setActiveShapeId(null);
+              setActiveStampId(null);
+            }}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+              isDrawMode
+                ? 'bg-red-700 text-white border-red-700 shadow-2xs'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200'
+            }`}
+            title="Aktifkan mode coret-coret atau stabilo highlight revisi"
+          >
+            <PenTool className="w-3.5 h-3.5" />
+            <span>{isDrawMode ? 'Selesai Draw' : 'Draw'}</span>
+          </button>
 
-        {/* Tombol Tambah Gambar: + Image */}
-        <button
-          type="button"
-          onClick={() => {
-            setIsAddTextMode(false);
-            setIsDrawMode(false);
-            setIsShapeMode(false);
-            setActiveItemId(null);
-            setActiveShapeId(null);
-            setActiveStampId(null);
-            imageInputRef.current?.click();
-          }}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
-          title={t.addImageTitle}
-        >
-          <ImagePlus className="w-3.5 h-3.5" />
-          + Image
-        </button>
+          {/* Tool 3: Shapes */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsShapeMode((prev) => !prev);
+              setIsAddTextMode(false);
+              setIsDrawMode(false);
+              setActiveItemId(null);
+              setActiveImageId(null);
+              setActiveShapeId(null);
+              setActiveStampId(null);
+            }}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+              isShapeMode
+                ? 'bg-red-700 text-white border-red-700 shadow-2xs'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200'
+            }`}
+            title="Tambahkan Kotak, Lingkaran, Panah, Centang Formulir, atau Whiteout Penutup"
+          >
+            <Shapes className="w-3.5 h-3.5" />
+            <span>{isShapeMode ? 'Selesai Shapes' : 'Shapes'}</span>
+          </button>
 
-        {/* Tombol Tanda Tangan: Signature */}
-        <button
-          type="button"
-          onClick={() => {
-            setIsAddTextMode(false);
-            setIsDrawMode(false);
-            setIsShapeMode(false);
-            setActiveItemId(null);
-            setActiveShapeId(null);
-            setActiveStampId(null);
-            setIsSignatureModalOpen(true);
-          }}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
-          title={t.signatureTitle}
-        >
-          <Signature className="w-3.5 h-3.5" />
-          Signature
-        </button>
+          {/* Tool 4: Image */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsAddTextMode(false);
+              setIsDrawMode(false);
+              setIsShapeMode(false);
+              setActiveItemId(null);
+              setActiveShapeId(null);
+              setActiveStampId(null);
+              imageInputRef.current?.click();
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
+            title="Sisipkan gambar (PNG/JPG/WebP)"
+          >
+            <ImagePlus className="w-3.5 h-3.5" />
+            <span>Image</span>
+          </button>
 
-        {/* Tombol Watermark & Stempel: Stamp */}
-        <button
-          type="button"
-          onClick={() => {
-            setIsAddTextMode(false);
-            setIsDrawMode(false);
-            setIsShapeMode(false);
-            setActiveItemId(null);
-            setActiveImageId(null);
-            setActiveShapeId(null);
-            setIsStampModalOpen(true);
-          }}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
-          title={t.stampTitle}
-        >
-          <Stamp className="w-3.5 h-3.5" />
-          Stamp
-        </button>
+          {/* Tool 5: Signature */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsAddTextMode(false);
+              setIsDrawMode(false);
+              setIsShapeMode(false);
+              setActiveItemId(null);
+              setActiveShapeId(null);
+              setActiveStampId(null);
+              setIsSignatureModalOpen(true);
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
+            title="Buat atau tempel tanda tangan digital"
+          >
+            <Signature className="w-3.5 h-3.5" />
+            <span>Signature</span>
+          </button>
 
-        <div className="h-5 w-[1px] bg-slate-300" />
+          {/* Tool 6: Stamp */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsAddTextMode(false);
+              setIsDrawMode(false);
+              setIsShapeMode(false);
+              setActiveItemId(null);
+              setActiveImageId(null);
+              setActiveShapeId(null);
+              setIsStampModalOpen(true);
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
+            title="Tambahkan Watermark Teks atau Stempel Dokumen"
+          >
+            <Stamp className="w-3.5 h-3.5" />
+            <span>Stamp</span>
+          </button>
+        </div>
 
-        {/* KONTROL KHUSUS MODE SHAPES & WHITEOUT */}
-        {isShapeMode ? (
-          <>
-            <div className="flex items-center flex-wrap bg-slate-100 border border-slate-300 rounded-md p-0.5 gap-0.5">
-              {SHAPE_TOOLS.map((tool) => {
-                const IconComp = tool.icon;
-                const isActiveTool = selectedShapeTool === tool.id;
-                const shapeLabel = t.shapes[tool.id];
-                return (
+        {/* Sub-Toolbar Opsi Style / Warna / Pengaturan Aktif di Bawah Tools */}
+        {hasSecondaryControls && (
+          <div className="mt-2 pt-2 border-t border-slate-100 w-full flex flex-wrap items-center justify-center gap-2">
+            {isShapeMode ? (
+              <>
+                <div className="flex items-center flex-wrap bg-slate-100 border border-slate-300 rounded-md p-0.5 gap-0.5">
+                  {SHAPE_TOOLS.map((tool) => {
+                    const IconComp = tool.icon;
+                    const isActiveTool = selectedShapeTool === tool.id;
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        onClick={() => setSelectedShapeTool(tool.id)}
+                        className={`flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded transition cursor-pointer ${
+                          isActiveTool
+                            ? 'bg-red-700 text-white shadow-2xs'
+                            : 'text-slate-700 hover:bg-white hover:text-red-700'
+                        }`}
+                        title={tool.label}
+                      >
+                        <IconComp className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">{tool.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {selectedShapeTool !== 'whiteout' && (
+                  <>
+                    <div className="h-4 w-[1px] bg-slate-300" />
+
+                    <div className="flex items-center gap-1.5">
+                      {PEN_COLORS.map((c) => {
+                        const isSelectedColor = shapeColor.hex === c.hex;
+                        return (
+                          <button
+                            key={c.hex}
+                            type="button"
+                            onClick={() =>
+                              setShapeColor({ value: c.value, hex: c.hex })
+                            }
+                            style={{ backgroundColor: c.hex }}
+                            className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
+                              isSelectedColor
+                                ? 'ring-2 ring-offset-1 ring-red-700 scale-110 border-white'
+                                : 'border-slate-300 hover:scale-105'
+                            }`}
+                            title={c.label}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    <div className="h-4 w-[1px] bg-slate-300" />
+
+                    <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-md px-1.5 py-1">
+                      {PEN_SIZES.slice(0, 3).map((sz) => {
+                        const isSelectedSize = shapeStrokeWidth === sz.width;
+                        return (
+                          <button
+                            key={sz.width}
+                            type="button"
+                            onClick={() => setShapeStrokeWidth(sz.width)}
+                            className={`w-6 h-6 rounded flex items-center justify-center transition cursor-pointer ${
+                              isSelectedSize
+                                ? 'bg-red-100 ring-1 ring-red-700'
+                                : 'hover:bg-white'
+                            }`}
+                            title={sz.label}
+                          >
+                            <span
+                              style={{
+                                width: `${sz.dotPx}px`,
+                                height: `${sz.dotPx}px`,
+                                backgroundColor: shapeColor.hex,
+                              }}
+                              className="rounded-full block"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </>
+            ) : isDrawMode ? (
+              <>
+                <div
+                  className="flex items-center bg-slate-100 border border-slate-300 rounded-md p-0.5"
+                  role="group"
+                  aria-label="Jenis Alat Gambar"
+                >
                   <button
-                    key={tool.id}
                     type="button"
-                    onClick={() => setSelectedShapeTool(tool.id)}
-                    className={`flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded transition cursor-pointer ${
-                      isActiveTool
+                    onClick={() => setDrawTool('pen')}
+                    className={`flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded transition cursor-pointer ${
+                      drawTool === 'pen'
                         ? 'bg-red-700 text-white shadow-2xs'
                         : 'text-slate-700 hover:bg-white hover:text-red-700'
                     }`}
-                    title={shapeLabel}
                   >
-                    <IconComp className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">{shapeLabel}</span>
+                    <PenTool className="w-3 h-3" />
+                    Pen
                   </button>
-                );
-              })}
-            </div>
 
-            {selectedShapeTool !== 'whiteout' && (
-              <>
+                  <button
+                    type="button"
+                    onClick={() => setDrawTool('highlight')}
+                    className={`flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded transition cursor-pointer ${
+                      drawTool === 'highlight'
+                        ? 'bg-red-700 text-white shadow-2xs'
+                        : 'text-slate-700 hover:bg-white hover:text-red-700'
+                    }`}
+                  >
+                    <Highlighter className="w-3 h-3" />
+                    Highlight
+                  </button>
+                </div>
+
                 <div className="h-4 w-[1px] bg-slate-300" />
 
                 <div className="flex items-center gap-1.5">
-                  {PEN_COLORS.map((c) => {
-                    const isSelectedColor = shapeColor.hex === c.hex;
-                    const colorLabel = lang === 'id' ? c.labelId : c.labelEn;
+                  {(drawTool === 'highlight' ? HIGHLIGHT_COLORS : PEN_COLORS).map(
+                    (c) => {
+                      const currentHex =
+                        drawTool === 'highlight'
+                          ? highlightColor.hex
+                          : penColor.hex;
+                      const isSelectedColor = currentHex === c.hex;
+
+                      return (
+                        <button
+                          key={c.hex}
+                          type="button"
+                          onClick={() => {
+                            if (drawTool === 'highlight') {
+                              setHighlightColor({ value: c.value, hex: c.hex });
+                            } else {
+                              setPenColor({ value: c.value, hex: c.hex });
+                            }
+                          }}
+                          style={{ backgroundColor: c.hex }}
+                          className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
+                            isSelectedColor
+                              ? 'ring-2 ring-offset-1 ring-red-700 scale-110 border-white'
+                              : 'border-slate-300 hover:scale-105'
+                          }`}
+                          title={c.label}
+                        />
+                      );
+                    }
+                  )}
+                </div>
+
+                <div className="h-4 w-[1px] bg-slate-300" />
+
+                <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-md px-1.5 py-1">
+                  {(drawTool === 'highlight' ? HIGHLIGHT_SIZES : PEN_SIZES).map(
+                    (sz) => {
+                      const currentSize =
+                        drawTool === 'highlight'
+                          ? highlightThickness
+                          : penThickness;
+                      const isSelectedSize = currentSize === sz.width;
+
+                      return (
+                        <button
+                          key={sz.width}
+                          type="button"
+                          onClick={() => {
+                            if (drawTool === 'highlight') {
+                              setHighlightThickness(sz.width);
+                            } else {
+                              setPenThickness(sz.width);
+                            }
+                          }}
+                          className={`w-6 h-6 rounded flex items-center justify-center transition cursor-pointer ${
+                            isSelectedSize
+                              ? 'bg-red-100 ring-1 ring-red-700'
+                              : 'hover:bg-white'
+                          }`}
+                          title={sz.label}
+                        >
+                          <span
+                            style={{
+                              width: `${sz.dotPx}px`,
+                              height: `${sz.dotPx}px`,
+                              backgroundColor:
+                                drawTool === 'highlight'
+                                  ? highlightColor.hex
+                                  : penColor.hex,
+                            }}
+                            className="rounded-full block border border-slate-400/40"
+                          />
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+
+                {currentDrawings.length > 0 && (
+                  <>
+                    <div className="h-4 w-[1px] bg-slate-300" />
+                    <button
+                      type="button"
+                      onClick={handleClearPageDrawings}
+                      className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
+                    >
+                      <Eraser className="w-3.5 h-3.5" />
+                      Hapus Coretan
+                    </button>
+                  </>
+                )}
+              </>
+            ) : activeStamp ? (
+              <>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                  Seret stempel untuk memindah posisi
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => handleDeleteStamp(activeStamp.id, false)}
+                  className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
+                  title="Hapus stempel di halaman ini"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Hapus Watermark
+                </button>
+
+                {numPages > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteStamp(activeStamp.id, true)}
+                    className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-red-50 hover:text-red-700 border border-slate-300 rounded-md transition cursor-pointer"
+                    title="Hapus stempel seri ini dari seluruh halaman"
+                  >
+                    Hapus Semua Halaman
+                  </button>
+                )}
+              </>
+            ) : activeShape ? (
+              <>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                  Seret bentuk untuk memindah posisi
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => handleDeleteShape(activeShape.id)}
+                  className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
+                  title="Hapus bentuk ini"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Hapus Bentuk
+                </button>
+              </>
+            ) : activeImage ? (
+              <>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                  Seret untuk memindah · Tarik sudut kanan bawah untuk ukuran
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => handleOpenCropModal(activeImage)}
+                  className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-red-50 hover:text-red-700 border border-slate-300 rounded-md transition cursor-pointer"
+                  title="Potong (Crop) bagian gambar"
+                >
+                  <Crop className="w-3.5 h-3.5" />
+                  Crop
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleDeleteImage(activeImage.id)}
+                  className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
+                  title="Hapus elemen ini"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Hapus
+                </button>
+              </>
+            ) : activeItem && activeStyle ? (
+              <>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                  {hasTextSelection
+                    ? 'Target: Teks Diblok'
+                    : 'Target: Seluruh Baris'}
+                </span>
+
+                <div
+                  className="flex items-center bg-slate-100 border border-slate-300 rounded-md p-0.5"
+                  role="group"
+                  aria-label="Jenis Font"
+                >
+                  {FONT_OPTIONS.map((fontOpt) => {
+                    const isFontActive = activeStyle.fontFamily === fontOpt.id;
                     return (
                       <button
-                        key={c.hex}
+                        key={fontOpt.id}
                         type="button"
-                        onClick={() => setShapeColor({ value: c.value, hex: c.hex })}
-                        style={{ backgroundColor: c.hex }}
+                        onClick={() =>
+                          handleApplyStyleToSelection({ fontFamily: fontOpt.id })
+                        }
+                        style={{ fontFamily: getCssFontFamily(fontOpt.id) }}
+                        className={`px-2.5 py-1 text-xs font-semibold rounded transition cursor-pointer ${
+                          isFontActive
+                            ? 'bg-red-700 text-white shadow-2xs'
+                            : 'text-slate-700 hover:bg-white hover:text-red-700'
+                        }`}
+                        title={fontOpt.title}
+                      >
+                        {fontOpt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="h-4 w-[1px] bg-slate-300" />
+
+                <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-md px-1 py-0.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleApplyStyleToSelection((seg) => ({
+                        fontSize: Math.max(
+                          6,
+                          Number((seg.fontSize - 0.5).toFixed(1))
+                        ),
+                      }))
+                    }
+                    className="p-1 hover:bg-white hover:text-red-700 rounded transition cursor-pointer"
+                    title="Perkecil Ukuran Font"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="text-xs font-semibold text-slate-700 px-1.5 min-w-[36px] text-center">
+                    {Math.round(activeStyle.fontSize)} pt
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleApplyStyleToSelection((seg) => ({
+                        fontSize: Math.min(
+                          72,
+                          Number((seg.fontSize + 0.5).toFixed(1))
+                        ),
+                      }))
+                    }
+                    className="p-1 hover:bg-white hover:text-red-700 rounded transition cursor-pointer"
+                    title="Perbesar Ukuran Font"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="h-4 w-[1px] bg-slate-300" />
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleApplyStyleToSelection({
+                        isBold: !activeStyle.isBold,
+                      })
+                    }
+                    className={`p-1.5 rounded-md border transition cursor-pointer ${
+                      activeStyle.isBold
+                        ? 'bg-red-700 text-white border-red-700'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50'
+                    }`}
+                    title="Tebal (Bold)"
+                  >
+                    <Bold className="w-3.5 h-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleApplyStyleToSelection({
+                        isItalic: !activeStyle.isItalic,
+                      })
+                    }
+                    className={`p-1.5 rounded-md border transition cursor-pointer ${
+                      activeStyle.isItalic
+                        ? 'bg-red-700 text-white border-red-700'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50'
+                    }`}
+                    title="Miring (Italic)"
+                  >
+                    <Italic className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="h-4 w-[1px] bg-slate-300" />
+
+                <div className="flex items-center gap-1.5">
+                  {TEXT_COLORS.map((color) => {
+                    const isColorSelected =
+                      Math.abs(activeStyle.textColor.r - color.value.r) < 0.05 &&
+                      Math.abs(activeStyle.textColor.g - color.value.g) < 0.05 &&
+                      Math.abs(activeStyle.textColor.b - color.value.b) < 0.05;
+
+                    return (
+                      <button
+                        key={color.hex}
+                        type="button"
+                        onClick={() =>
+                          handleApplyStyleToSelection({ textColor: color.value })
+                        }
+                        style={{ backgroundColor: color.hex }}
                         className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
-                          isSelectedColor
+                          isColorSelected
                             ? 'ring-2 ring-offset-1 ring-red-700 scale-110 border-white'
                             : 'border-slate-300 hover:scale-105'
                         }`}
-                        title={colorLabel}
+                        title={`Warna: ${color.label}`}
                       />
                     );
                   })}
                 </div>
 
                 <div className="h-4 w-[1px] bg-slate-300" />
-
-                <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-md px-1.5 py-1">
-                  {PEN_SIZES.slice(0, 3).map((sz) => {
-                    const isSelectedSize = shapeStrokeWidth === sz.width;
-                    const sizeLabel = lang === 'id' ? sz.labelId : sz.labelEn;
-                    return (
-                      <button
-                        key={sz.width}
-                        type="button"
-                        onClick={() => setShapeStrokeWidth(sz.width)}
-                        className={`w-6 h-6 rounded flex items-center justify-center transition cursor-pointer ${
-                          isSelectedSize
-                            ? 'bg-red-100 ring-1 ring-red-700'
-                            : 'hover:bg-white'
-                        }`}
-                        title={sizeLabel}
-                      >
-                        <span
-                          style={{
-                            width: `${sz.dotPx}px`,
-                            height: `${sz.dotPx}px`,
-                            backgroundColor: shapeColor.hex,
-                          }}
-                          className="rounded-full block"
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </>
-        ) : isDrawMode ? (
-          /* KONTROL KHUSUS MODE DRAW */
-          <>
-            <div
-              className="flex items-center bg-slate-100 border border-slate-300 rounded-md p-0.5"
-              role="group"
-              aria-label="Draw Tool Type"
-            >
-              <button
-                type="button"
-                onClick={() => setDrawTool('pen')}
-                className={`flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded transition cursor-pointer ${
-                  drawTool === 'pen'
-                    ? 'bg-red-700 text-white shadow-2xs'
-                    : 'text-slate-700 hover:bg-white hover:text-red-700'
-                }`}
-              >
-                <PenTool className="w-3 h-3" />
-                Pen
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setDrawTool('highlight')}
-                className={`flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded transition cursor-pointer ${
-                  drawTool === 'highlight'
-                    ? 'bg-red-700 text-white shadow-2xs'
-                    : 'text-slate-700 hover:bg-white hover:text-red-700'
-                }`}
-              >
-                <Highlighter className="w-3 h-3" />
-                Highlight
-              </button>
-            </div>
-
-            <div className="h-4 w-[1px] bg-slate-300" />
-
-            <div className="flex items-center gap-1.5">
-              {(drawTool === 'highlight' ? HIGHLIGHT_COLORS : PEN_COLORS).map((c) => {
-                const currentHex =
-                  drawTool === 'highlight' ? highlightColor.hex : penColor.hex;
-                const isSelectedColor = currentHex === c.hex;
-                const colorLabel = lang === 'id' ? c.labelId : c.labelEn;
-
-                return (
-                  <button
-                    key={c.hex}
-                    type="button"
-                    onClick={() => {
-                      if (drawTool === 'highlight') {
-                        setHighlightColor({ value: c.value, hex: c.hex });
-                      } else {
-                        setPenColor({ value: c.value, hex: c.hex });
-                      }
-                    }}
-                    style={{ backgroundColor: c.hex }}
-                    className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
-                      isSelectedColor
-                        ? 'ring-2 ring-offset-1 ring-red-700 scale-110 border-white'
-                        : 'border-slate-300 hover:scale-105'
-                    }`}
-                    title={colorLabel}
-                  />
-                );
-              })}
-            </div>
-
-            <div className="h-4 w-[1px] bg-slate-300" />
-
-            <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-md px-1.5 py-1">
-              {(drawTool === 'highlight' ? HIGHLIGHT_SIZES : PEN_SIZES).map((sz) => {
-                const currentSize =
-                  drawTool === 'highlight' ? highlightThickness : penThickness;
-                const isSelectedSize = currentSize === sz.width;
-                const sizeLabel = lang === 'id' ? sz.labelId : sz.labelEn;
-
-                return (
-                  <button
-                    key={sz.width}
-                    type="button"
-                    onClick={() => {
-                      if (drawTool === 'highlight') {
-                        setHighlightThickness(sz.width);
-                      } else {
-                        setPenThickness(sz.width);
-                      }
-                    }}
-                    className={`w-6 h-6 rounded flex items-center justify-center transition cursor-pointer ${
-                      isSelectedSize
-                        ? 'bg-red-100 ring-1 ring-red-700'
-                        : 'hover:bg-white'
-                    }`}
-                    title={sizeLabel}
-                  >
-                    <span
-                      style={{
-                        width: `${sz.dotPx}px`,
-                        height: `${sz.dotPx}px`,
-                        backgroundColor:
-                          drawTool === 'highlight' ? highlightColor.hex : penColor.hex,
-                      }}
-                      className="rounded-full block border border-slate-400/40"
-                    />
-                  </button>
-                );
-              })}
-            </div>
-
-            {currentDrawings.length > 0 && (
-              <>
-                <div className="h-4 w-[1px] bg-slate-300" />
                 <button
                   type="button"
-                  onClick={handleClearPageDrawings}
+                  onClick={() => handleDeleteItem(activeItem)}
                   className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
+                  title="Hapus teks ini dari dokumen"
                 >
-                  <Eraser className="w-3.5 h-3.5" />
-                  {t.clearDrawings}
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Hapus
                 </button>
               </>
-            )}
-          </>
-        ) : activeStamp ? (
-          /* KONTROL KHUSUS SAAT WATERMARK / STEMPEL DIPILIH */
-          <>
-            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
-              {t.dragStampHint}
-            </span>
-
-            <button
-              type="button"
-              onClick={() => handleDeleteStamp(activeStamp.id, false)}
-              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
-              title={t.deleteWatermarkTitle}
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              {t.deleteWatermark}
-            </button>
-
-            {numPages > 1 && (
-              <button
-                type="button"
-                onClick={() => handleDeleteStamp(activeStamp.id, true)}
-                className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-red-50 hover:text-red-700 border border-slate-300 rounded-md transition cursor-pointer"
-                title={t.deleteAllPagesTitle}
-              >
-                {t.deleteAllPages}
-              </button>
-            )}
-          </>
-        ) : activeShape ? (
-          /* KONTROL KHUSUS SAAT BENTUK / WHITEOUT DIPILIH */
-          <>
-            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
-              {t.dragShapeHint}
-            </span>
-
-            <button
-              type="button"
-              onClick={() => handleDeleteShape(activeShape.id)}
-              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
-              title={t.deleteShapeTitle}
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              {t.deleteShape}
-            </button>
-          </>
-        ) : activeImage ? (
-          /* KONTROL KHUSUS SAAT GAMBAR / TANDA TANGAN DIPILIH */
-          <>
-            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
-              {t.imageHint}
-            </span>
-
-            <button
-              type="button"
-              onClick={() => handleOpenCropModal(activeImage)}
-              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-red-50 hover:text-red-700 border border-slate-300 rounded-md transition cursor-pointer"
-              title={t.cropTitle}
-            >
-              <Crop className="w-3.5 h-3.5" />
-              Crop
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleDeleteImage(activeImage.id)}
-              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
-              title={t.deleteElementTitle}
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              {t.delete}
-            </button>
-          </>
-        ) : activeItem && activeStyle ? (
-          /* KONTROL PEMFORMATAN TEKS */
-          <>
-            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
-              {hasTextSelection ? t.targetSelectedText : t.targetWholeLine}
-            </span>
-
-            <div
-              className="flex items-center bg-slate-100 border border-slate-300 rounded-md p-0.5"
-              role="group"
-              aria-label="Font Family"
-            >
-              {FONT_OPTIONS.map((fontOpt) => {
-                const isFontActive = activeStyle.fontFamily === fontOpt.id;
-                return (
-                  <button
-                    key={fontOpt.id}
-                    type="button"
-                    onClick={() =>
-                      handleApplyStyleToSelection({ fontFamily: fontOpt.id })
-                    }
-                    style={{ fontFamily: getCssFontFamily(fontOpt.id) }}
-                    className={`px-2.5 py-1 text-xs font-semibold rounded transition cursor-pointer ${
-                      isFontActive
-                        ? 'bg-red-700 text-white shadow-2xs'
-                        : 'text-slate-700 hover:bg-white hover:text-red-700'
-                    }`}
-                    title={fontOpt.title}
-                  >
-                    {fontOpt.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="h-4 w-[1px] bg-slate-300" />
-
-            <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-md px-1 py-0.5">
-              <button
-                type="button"
-                onClick={() =>
-                  handleApplyStyleToSelection((seg) => ({
-                    fontSize: Math.max(6, Number((seg.fontSize - 0.5).toFixed(1))),
-                  }))
-                }
-                className="p-1 hover:bg-white hover:text-red-700 rounded transition cursor-pointer"
-                title={t.decreaseFont}
-              >
-                <Minus className="w-3.5 h-3.5" />
-              </button>
-              <span className="text-xs font-semibold text-slate-700 px-1.5 min-w-[36px] text-center">
-                {Math.round(activeStyle.fontSize)} pt
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  handleApplyStyleToSelection((seg) => ({
-                    fontSize: Math.min(72, Number((seg.fontSize + 0.5).toFixed(1))),
-                  }))
-                }
-                className="p-1 hover:bg-white hover:text-red-700 rounded transition cursor-pointer"
-                title={t.increaseFont}
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="h-4 w-[1px] bg-slate-300" />
-
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() =>
-                  handleApplyStyleToSelection({ isBold: !activeStyle.isBold })
-                }
-                className={`p-1.5 rounded-md border transition cursor-pointer ${
-                  activeStyle.isBold
-                    ? 'bg-red-700 text-white border-red-700'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50'
-                }`}
-                title={t.boldTitle}
-              >
-                <Bold className="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  handleApplyStyleToSelection({ isItalic: !activeStyle.isItalic })
-                }
-                className={`p-1.5 rounded-md border transition cursor-pointer ${
-                  activeStyle.isItalic
-                    ? 'bg-red-700 text-white border-red-700'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50'
-                }`}
-                title={t.italicTitle}
-              >
-                <Italic className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="h-4 w-[1px] bg-slate-300" />
-
-            <div className="flex items-center gap-1.5">
-              {TEXT_COLORS.map((color) => {
-                const isColorSelected =
-                  Math.abs(activeStyle.textColor.r - color.value.r) < 0.05 &&
-                  Math.abs(activeStyle.textColor.g - color.value.g) < 0.05 &&
-                  Math.abs(activeStyle.textColor.b - color.value.b) < 0.05;
-                const colorLabel = lang === 'id' ? color.labelId : color.labelEn;
-
-                return (
-                  <button
-                    key={color.hex}
-                    type="button"
-                    onClick={() =>
-                      handleApplyStyleToSelection({ textColor: color.value })
-                    }
-                    style={{ backgroundColor: color.hex }}
-                    className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
-                      isColorSelected
-                        ? 'ring-2 ring-offset-1 ring-red-700 scale-110 border-white'
-                        : 'border-slate-300 hover:scale-105'
-                    }`}
-                    title={`${t.colorPrefix}: ${colorLabel}`}
-                  />
-                );
-              })}
-            </div>
-
-            <div className="h-4 w-[1px] bg-slate-300" />
-            <button
-              type="button"
-              onClick={() => handleDeleteItem(activeItem)}
-              className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition cursor-pointer"
-              title={t.deleteTextTitle}
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              {t.delete}
-            </button>
-          </>
-        ) : isAddTextMode ? (
-          <span className="text-xs font-medium text-red-800">
-            {t.addTextBanner}
-          </span>
-        ) : (
-          <span className="text-xs text-red-900">
-            {t.defaultBannerPrefix} <strong>+ Text</strong>,{' '}
-            <strong>Draw</strong>, <strong>Shapes</strong>, <strong>+ Image</strong>,{' '}
-            <strong>Signature</strong> {t.defaultBannerAnd} <strong>Stamp</strong>.
-          </span>
+            ) : null}
+          </div>
         )}
       </div>
 
       {/* Workspace Canvas Area */}
       <main
         ref={mainContainerRef}
-        className="flex-1 overflow-auto p-8 flex justify-center items-start"
+        className="flex-1 overflow-auto p-4 sm:p-8 flex justify-center items-start"
         onClick={() => {
           setActiveItemId(null);
           setActiveImageId(null);
@@ -2947,12 +2834,15 @@ export default function PdfEditorWorkspace({
 
               if (!isMoved && !isDeleted) return null;
 
-              const bgRgb = `rgb(${Math.round(item.backgroundColor.r * 255)}, ${Math.round(
-                item.backgroundColor.g * 255
-              )}, ${Math.round(item.backgroundColor.b * 255)})`;
+              const bgRgb = `rgb(${Math.round(
+                item.backgroundColor.r * 255
+              )}, ${Math.round(item.backgroundColor.g * 255)}, ${Math.round(
+                item.backgroundColor.b * 255
+              )})`;
 
               const dxScreen = (item.pdfRect.x - item.originalPdfRect.x) * scale;
-              const dyScreen = -(item.pdfRect.y - item.originalPdfRect.y) * scale;
+              const dyScreen =
+                -(item.pdfRect.y - item.originalPdfRect.y) * scale;
 
               return (
                 <div
@@ -2979,9 +2869,11 @@ export default function PdfEditorWorkspace({
 
               if (isDeleted && !isSelected) return null;
 
-              const bgRgb = `rgb(${Math.round(item.backgroundColor.r * 255)}, ${Math.round(
-                item.backgroundColor.g * 255
-              )}, ${Math.round(item.backgroundColor.b * 255)})`;
+              const bgRgb = `rgb(${Math.round(
+                item.backgroundColor.r * 255
+              )}, ${Math.round(item.backgroundColor.g * 255)}, ${Math.round(
+                item.backgroundColor.b * 255
+              )})`;
 
               const isMoved =
                 !item.isAdded &&
@@ -3019,7 +2911,11 @@ export default function PdfEditorWorkspace({
                     e.stopPropagation();
                     if (isOverlayPointerBlocked) return;
                     if (isAddTextMode) {
-                      handleAddTextAtPosition(e.clientX, e.clientY, item.screenRect.y);
+                      handleAddTextAtPosition(
+                        e.clientX,
+                        e.clientY,
+                        item.screenRect.y
+                      );
                       return;
                     }
 
@@ -3032,7 +2928,10 @@ export default function PdfEditorWorkspace({
                         (acc, s) => acc + s.text.length,
                         0
                       );
-                      pendingSelectionRef.current = { start: fullLen, end: fullLen };
+                      pendingSelectionRef.current = {
+                        start: fullLen,
+                        end: fullLen,
+                      };
                       setSelectionRange({ start: fullLen, end: fullLen });
                     }
                   }}
@@ -3109,7 +3008,7 @@ export default function PdfEditorWorkspace({
                         });
                       }}
                       className="cursor-move text-red-700 hover:bg-red-100 rounded p-0.5 ml-1.5 shrink-0"
-                      title={t.dragTextTitle}
+                      title="Seret untuk menggeser posisi teks"
                     >
                       <GripVertical className="w-3.5 h-3.5" />
                     </span>
@@ -3197,7 +3096,7 @@ export default function PdfEditorWorkspace({
                         });
                       }}
                       className="absolute -bottom-2 -right-2 w-4 h-4 bg-red-700 border-2 border-white rounded-xs shadow cursor-nwse-resize"
-                      title={t.resizeHandleTitle}
+                      title="Tarik untuk mengubah ukuran"
                     />
                   )}
                 </div>
@@ -3213,12 +3112,15 @@ export default function PdfEditorWorkspace({
                   stamp.centerPdf.x,
                   stamp.centerPdf.y
                 );
-                const cssColor = `rgb(${Math.round(stamp.color.r * 255)}, ${Math.round(
-                  stamp.color.g * 255
-                )}, ${Math.round(stamp.color.b * 255)})`;
+                const cssColor = `rgb(${Math.round(
+                  stamp.color.r * 255
+                )}, ${Math.round(stamp.color.g * 255)}, ${Math.round(
+                  stamp.color.b * 255
+                )})`;
                 const isStampSelected = activeStampId === stamp.id;
                 const scaledFont = stamp.fontSize * scale;
-                const scaledSub = Math.max(10, Math.round(stamp.fontSize * 0.28)) * scale;
+                const scaledSub =
+                  Math.max(10, Math.round(stamp.fontSize * 0.28)) * scale;
 
                 return (
                   <div
@@ -3375,12 +3277,12 @@ export default function PdfEditorWorkspace({
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2 font-bold text-slate-800 text-sm">
                 <Crop className="w-4 h-4 text-red-700" />
-                {t.cropModalTitle}
+                Potong Gambar (Crop)
               </div>
               <button
                 type="button"
                 onClick={() => setCroppingImage(null)}
-                className="p-1 rounded-lg text-slate-500 hover:bg-slate-100"
+                className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3407,7 +3309,7 @@ export default function PdfEditorWorkspace({
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <label className="flex flex-col gap-1 font-medium text-slate-700">
-                {t.leftEdge} ({Math.round(cropBox.x * 100)}%)
+                Batas Kiri ({Math.round(cropBox.x * 100)}%)
                 <input
                   type="range"
                   min={0}
@@ -3427,7 +3329,7 @@ export default function PdfEditorWorkspace({
               </label>
 
               <label className="flex flex-col gap-1 font-medium text-slate-700">
-                {t.areaWidth} ({Math.round(cropBox.width * 100)}%)
+                Lebar Area ({Math.round(cropBox.width * 100)}%)
                 <input
                   type="range"
                   min={0.1}
@@ -3435,14 +3337,17 @@ export default function PdfEditorWorkspace({
                   step={0.01}
                   value={cropBox.width}
                   onChange={(e) =>
-                    setCropBox((prev) => ({ ...prev, width: Number(e.target.value) }))
+                    setCropBox((prev) => ({
+                      ...prev,
+                      width: Number(e.target.value),
+                    }))
                   }
                   className="accent-red-700"
                 />
               </label>
 
               <label className="flex flex-col gap-1 font-medium text-slate-700">
-                {t.topEdge} ({Math.round(cropBox.y * 100)}%)
+                Batas Atas ({Math.round(cropBox.y * 100)}%)
                 <input
                   type="range"
                   min={0}
@@ -3462,7 +3367,7 @@ export default function PdfEditorWorkspace({
               </label>
 
               <label className="flex flex-col gap-1 font-medium text-slate-700">
-                {t.areaHeight} ({Math.round(cropBox.height * 100)}%)
+                Tinggi Area ({Math.round(cropBox.height * 100)}%)
                 <input
                   type="range"
                   min={0.1}
@@ -3470,7 +3375,10 @@ export default function PdfEditorWorkspace({
                   step={0.01}
                   value={cropBox.height}
                   onChange={(e) =>
-                    setCropBox((prev) => ({ ...prev, height: Number(e.target.value) }))
+                    setCropBox((prev) => ({
+                      ...prev,
+                      height: Number(e.target.value),
+                    }))
                   }
                   className="accent-red-700"
                 />
@@ -3483,7 +3391,7 @@ export default function PdfEditorWorkspace({
                 onClick={() => setCroppingImage(null)}
                 className="px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition cursor-pointer"
               >
-                {t.cancel}
+                Batal
               </button>
               <button
                 type="button"
@@ -3491,7 +3399,7 @@ export default function PdfEditorWorkspace({
                 className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold bg-red-700 hover:bg-red-800 text-white rounded-lg transition cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
-                {t.applyCrop}
+                Terapkan Crop
               </button>
             </div>
           </div>
