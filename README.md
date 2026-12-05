@@ -1,8 +1,8 @@
 <div align="center">
   <img src="./public/logoEditinPDF.png" alt="Logo editinPDF" width="88" height="88" />
-  <h1>Editor PDF Online - editinPDF</h1>
+  <h1>PDF Editor Online - editinPDF</h1>
   <p>
-    <strong>Edit Dokumen PDF Langsung di Browser — Cepat, Praktis, & 100% Privat Tanpa Unggah ke Server</strong>
+    <strong>Edit Dokumen PDF Langsung di Browser dengan Cepat, Praktis, & 100% Privat Tanpa Unggah ke Server</strong>
   </p>
 
   <!-- Tech Stack Badges -->
@@ -56,7 +56,7 @@
       <td align="center">
         <img src="./public/screenshots/berandaEditinPDF.png" alt="Tampilan Beranda editinPDF" width="800" />
         <br />
-        <sub><b>Halaman Beranda</b> — Area unggah dokumen PDF (Drag & Drop) dengan pemrosesan 100% lokal di browser.</sub>
+        <sub><b>Halaman Beranda</b> - Area unggah dokumen PDF (Drag & Drop) dengan pemrosesan 100% lokal di browser.</sub>
       </td>
     </tr>
   </table>
