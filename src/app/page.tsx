@@ -497,7 +497,7 @@ export default function HomePage() {
                 <p className="mt-3 text-xs sm:text-sm text-slate-600 leading-relaxed">
                   {t.aboutProblem}
                 </p>
-                <p className="mt-2.5 text-xs sm:text-sm text-slate-700 font-medium leading-relaxed">
+                <p className="mt-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
                   {t.aboutSolution}
                 </p>
               </div>
