@@ -1,30 +1,50 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
+import type { Metadata } from 'next';
+import { Great_Vibes, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
+import './globals.css';
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+const jakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  variable: '--font-sans',
+  display: 'swap',
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  variable: '--font-mono',
+  display: 'swap',
+});
+
+const greatVibes = Great_Vibes({
+  weight: '400',
+  subsets: ['latin'],
+  variable: '--font-script',
+  display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: 'Edit PDF Text - Gratis & 100% Aman',
+  title: 'PDF Editor Online – Edit Dokumen PDF dengan Aman',
   description:
-    'Edit teks di dalam file PDF langsung dari browser secara gratis. Privasi terjaga karena file diproses sepenuhnya secara lokal di perangkat Anda.',
+    'Edit PDF online dengan mudah, aman, dan tanpa batas. Gunakan berbagai fitur PDF editor untuk mengelola dokumen PDF tanpa ribet dan gratis.',
+  icons: {
+    icon: '/logoEditinPDF.png',
+    shortcut: '/logoEditinPDF.png',
+    apple: '/logoEditinPDF.png',
+  },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      lang="id"
+      className={`${jakartaSans.variable} ${jetbrainsMono.variable} ${greatVibes.variable} scroll-smooth`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="font-sans antialiased bg-slate-50 text-slate-900">
+        {children}
+      </body>
     </html>
   );
 }

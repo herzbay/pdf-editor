@@ -1,118 +1,117 @@
 'use client';
 
 import React from 'react';
-import {
-  Download,
-  CheckCircle2,
-  FilePlus2,
-  ShieldCheck,
-  FileText,
-  Lock,
-} from 'lucide-react';
+import { CheckCircle2, Download, X, FileCheck2 } from 'lucide-react';
 
-interface PdfDownloadSuccessProps {
-  fileName: string;
+export interface PdfDownloadSuccessProps {
+  isOpen: boolean;
   downloadUrl: string;
+  originalFileName: string;
   editedCount: number;
-  onStartNewFile: () => void;
+  lang?: 'id' | 'en';
+  onClose: () => void;
 }
 
-export default function PdfDownloadSuccess({
-  fileName,
-  downloadUrl,
-  editedCount,
-  onStartNewFile,
-}: PdfDownloadSuccessProps) {
-  const outputFileName = `edited_${fileName}`;
+const MODAL_TEXT = {
+  id: {
+    title: 'PDF Berhasil Disimpan',
+    subtitle: 'Dokumen Anda telah selesai diproses dan siap diunduh.',
+    changesSummary: (count: number) =>
+      count > 0
+        ? `${count} perubahan diterapkan langsung ke dokumen.`
+        : 'Dokumen diekspor tanpa perubahan isi.',
+    downloadBtn: 'Unduh Hasil PDF',
+    backToEditor: 'Kembali ke Editor',
+  },
+  en: {
+    title: 'PDF Saved Successfully',
+    subtitle: 'Your document has been processed and is ready to download.',
+    changesSummary: (count: number) =>
+      count > 0
+        ? `${count} change${count > 1 ? 's' : ''} applied directly to the document.`
+        : 'Document exported with no content changes.',
+    downloadBtn: 'Download PDF',
+    backToEditor: 'Back to Editor',
+  },
+} as const;
 
-  const handleDownloadClick = () => {
-    const link = document.createElement('a');
-    link.href = downloadUrl;
-    link.download = outputFileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
+export default function PdfDownloadSuccess({
+  isOpen,
+  downloadUrl,
+  originalFileName,
+  editedCount,
+  lang = 'id',
+  onClose,
+}: PdfDownloadSuccessProps) {
+  if (!isOpen) return null;
+
+  const t = MODAL_TEXT[lang];
+  const baseName = originalFileName.replace(/\.pdf$/i, '');
+  const outputFileName = `${baseName}_edited.pdf`;
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
-      {/* Top Navbar */}
-      <nav className="border-b border-red-100 bg-white px-6 py-4">
-        <div className="max-w-5xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-red-700 rounded-lg flex items-center justify-center text-white font-bold text-xs tracking-wider shadow-sm">
-              PDF
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 sm:p-6"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600">
+              <CheckCircle2 className="h-5 w-5" />
             </div>
-            <span className="font-bold text-lg text-slate-900 tracking-tight">
-              Edit PDF Text <span className="text-red-700">Gratis!</span>
-            </span>
-          </div>
-          <div className="hidden sm:flex items-center gap-1.5 text-xs font-medium text-red-800 bg-red-50 border border-red-200 px-3 py-1.5 rounded-full">
-            <Lock className="w-3.5 h-3.5 text-red-700" />
-            Dokumen Terkunci & Siap Diunduh
-          </div>
-        </div>
-      </nav>
-
-      {/* Main Download Card */}
-      <main className="flex-1 flex flex-col items-center justify-center px-4 py-12">
-        <div className="max-w-lg w-full bg-white border border-red-100 rounded-2xl p-8 sm:p-10 text-center shadow-lg">
-          <div className="w-16 h-16 bg-green-50 text-green-600 border border-green-200 rounded-2xl flex items-center justify-center mx-auto mb-5">
-            <CheckCircle2 className="w-9 h-9" />
-          </div>
-
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mb-2">
-            PDF Berhasil Disimpan!
-          </h1>
-
-          <p className="text-sm sm:text-base text-slate-600 mb-6 leading-relaxed">
-            Perubahan Anda telah dikompilasi dan dikunci untuk menjaga keutuhan struktur dokumen. Silakan unduh file hasil editan Anda di bawah ini.
-          </p>
-
-          {/* Info File */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-7 flex items-center justify-between gap-3 text-left">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 bg-red-700 text-white rounded-lg flex items-center justify-center font-bold text-xs shrink-0">
-                PDF
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-slate-900 truncate">
-                  {outputFileName}
-                </p>
-                <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
-                  <FileText className="w-3.5 h-3.5 text-red-700" />
-                  {editedCount > 0
-                    ? `${editedCount} bagian teks diperbarui`
-                    : 'Dokumen siap diunduh'}
-                </p>
-              </div>
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900">
+                {t.title}
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">{t.subtitle}</p>
             </div>
           </div>
 
-          {/* Tombol Utama: Download PDF */}
           <button
-            onClick={handleDownloadClick}
-            className="w-full flex items-center justify-center gap-2.5 px-6 py-3.5 bg-red-700 hover:bg-red-800 text-white font-bold text-base rounded-xl shadow-md transition-all cursor-pointer mb-4"
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition cursor-pointer"
           >
-            <Download className="w-5 h-5" />
-            Download PDF
+            <X className="h-4 w-4" />
           </button>
+        </div>
 
-          {/* Tombol Mulai File Baru (Tanpa Opsi Kembali ke Editor Sebelumnya) */}
-          <button
-            onClick={onStartNewFile}
-            className="w-full flex items-center justify-center gap-2 px-5 py-2.5 bg-white hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-200 hover:border-red-200 font-semibold text-sm rounded-xl transition cursor-pointer"
-          >
-            <FilePlus2 className="w-4 h-4" />
-            Edit Dokumen PDF Lain
-          </button>
-
-          <div className="mt-6 pt-5 border-t border-slate-100 flex items-center justify-center gap-1.5 text-xs text-slate-500">
-            <ShieldCheck className="w-4 h-4 text-red-700 shrink-0" />
-            <span>File dibuat secara lokal di browser dan tidak disimpan di server.</span>
+        <div className="mt-4 rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 flex items-center gap-3">
+          <FileCheck2 className="h-5 w-5 text-red-700 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-bold text-slate-800 truncate">
+              {outputFileName}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              {t.changesSummary(editedCount)}
+            </p>
           </div>
         </div>
-      </main>
+
+        <div className="mt-5 flex flex-col sm:flex-row-reverse gap-2">
+          <a
+            href={downloadUrl}
+            download={outputFileName}
+            className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-red-700 hover:bg-red-800 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xs transition"
+          >
+            <Download className="h-4 w-4" />
+            <span>{t.downloadBtn}</span>
+          </a>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 transition cursor-pointer"
+          >
+            {t.backToEditor}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
