@@ -1,6 +1,6 @@
 <div align="center">
   <img src="./public/logoEditinPDF.png" alt="Logo editinPDF" width="88" height="88" />
-  <h1>editinPDF</h1>
+  <h1>Editor PDF Online - editinPDF</h1>
   <p>
     <strong>Edit Dokumen PDF Langsung di Browser — Cepat, Praktis, & 100% Privat Tanpa Unggah ke Server</strong>
   </p>
@@ -80,19 +80,21 @@
 
 ## Teknologi yang Digunakan
 
-- **[Next.js](https://nextjs.org/) & [React](https://react.dev/)** — Framework utama antarmuka aplikasi web modern dan reaktif.
-- **[TypeScript](https://www.typescriptlang.org/)** — Pengetikan statis untuk menjaga keandalan struktur data koordinat PDF dan state editor.
-- **[Tailwind CSS](https://tailwindcss.com/)** — Styling antarmuka yang bersih, cepat, dan responsif di berbagai ukuran layar.
-- **[PDF.js (`pdfjs-dist`)](https://mozilla.github.io/pdf.js/)** — Merender halaman dokumen PDF ke kanvas HTML5 sekaligus mengekstrak posisi dan properti teks asli.
-- **[pdf-lib](https://pdf-lib.js.org/)** — Memodifikasi struktur dokumen PDF asli dan menyematkan perubahan (teks, vektor, gambar, rotasi) menjadi file `.pdf` baru langsung di browser.
-- **[Lucide React](https://lucide.dev/)** — Koleksi ikon antarmuka yang tajam dan konsisten.
+| Lapisan | Teknologi | Peran & Fungsi |
+| :--- | :--- | :--- |
+| **Framework & UI** | **[Next.js](https://nextjs.org/) & [React](https://react.dev/)** | Framework utama untuk membangun antarmuka aplikasi web modern, modular, dan reaktif. |
+| **Bahasa Pemrograman** | **[TypeScript](https://www.typescriptlang.org/)** | Menjamin keamanan tipe data (*type-safety*) untuk perhitungan koordinat kanvas PDF dan manajemen state editor. |
+| **Styling & Layout** | **[Tailwind CSS](https://tailwindcss.com/)** | Merancang tampilan antarmuka yang bersih, ringan, dan responsif di perangkat desktop maupun mobile. |
+| **PDF Renderer & Parser** | **[PDF.js (`pdfjs-dist`)](https://mozilla.github.io/pdf.js/)** | Merender halaman dokumen PDF ke kanvas HTML5 sekaligus mengekstrak posisi, ukuran, dan jenis teks asli. |
+| **PDF Modifier & Exporter** | **[pdf-lib](https://pdf-lib.js.org/)** | Memodifikasi struktur dokumen PDF asli dan menyematkan perubahan (teks, vektor, gambar, rotasi) menjadi file `.pdf` baru langsung di browser. |
+| **Ikonografi** | **[Lucide React](https://lucide.dev/)** | Menyediakan koleksi ikon vektor yang tajam, ringan, dan konsisten di seluruh toolbar editor. |
 
 ---
 
 ## Lisensi & Ketentuan Penggunaan
 
 ```text
-Copyright (c) 2026 Bayu Herlambang. All Rights Reserved.
+Copyright (c) 2026 Herzbay. All Rights Reserved.
 
 NON-COMMERCIAL LICENSE (LISENSI NON-KOMERSIAL)
 
