@@ -13,7 +13,12 @@ export async function loadPdfDocument(
   arrayBuffer: ArrayBuffer
 ): Promise<PDFDocumentProxy> {
   const pdfjsLib = await getPdfJs();
-  const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+  const loadingTask = pdfjsLib.getDocument({
+    data: new Uint8Array(arrayBuffer),
+    // Mencegah blank canvas & rendering error pada Safari iOS / WebKit
+    isOffscreenCanvasSupported: false,
+    useSystemFonts: true,
+  });
   return await loadingTask.promise;
 }
 
@@ -66,16 +71,47 @@ export async function renderPageAndExtractText(
   const totalRotation = (page.rotate + rotationOffset) % 360;
   const viewport = page.getViewport({ scale, rotation: totalRotation });
 
-  const context = canvas.getContext('2d', { willReadFrequently: true });
+  const context = canvas.getContext('2d', {
+    willReadFrequently: true,
+    alpha: false,
+  });
   if (!context) throw new Error('Canvas context tidak tersedia');
 
-  canvas.height = viewport.height;
-  canvas.width = viewport.width;
+  const MAX_CANVAS_PIXELS = 12_000_000;
+  const rawDpr =
+    typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+
+  let outputScale = rawDpr;
+  const totalPixels =
+    viewport.width * outputScale * (viewport.height * outputScale);
+
+  if (totalPixels > MAX_CANVAS_PIXELS) {
+    outputScale = Math.sqrt(
+      MAX_CANVAS_PIXELS / Math.max(1, viewport.width * viewport.height)
+    );
+  }
+
+  const cssWidth = Math.floor(viewport.width);
+  const cssHeight = Math.floor(viewport.height);
+
+  canvas.width = Math.max(1, Math.floor(viewport.width * outputScale));
+  canvas.height = Math.max(1, Math.floor(viewport.height * outputScale));
+  canvas.style.width = `${cssWidth}px`;
+  canvas.style.height = `${cssHeight}px`;
+
+  context.save();
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.restore();
+
+  const transform =
+    outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : undefined;
 
   await page.render({
     canvasContext: context,
     canvas: canvas,
     viewport: viewport,
+    transform,
   }).promise;
 
   const textContent = await page.getTextContent();
@@ -106,9 +142,26 @@ export async function renderPageAndExtractText(
     const width = Math.abs(topRight[0] - bottomLeft[0]);
     const height = Math.abs(topRight[1] - bottomLeft[1]);
 
-    const sampleX = Math.max(0, Math.floor(minX - 2));
-    const sampleY = Math.max(0, Math.floor(minY - 2));
-    const pixel = context.getImageData(sampleX, sampleY, 1, 1).data;
+    const sampleX = Math.min(
+      canvas.width - 1,
+      Math.max(0, Math.floor((minX - 2) * outputScale))
+    );
+    const sampleY = Math.min(
+      canvas.height - 1,
+      Math.max(0, Math.floor((minY - 2) * outputScale))
+    );
+
+    let bgR = 1;
+    let bgG = 1;
+    let bgB = 1;
+    try {
+      const pixel = context.getImageData(sampleX, sampleY, 1, 1).data;
+      bgR = pixel[0] / 255;
+      bgG = pixel[1] / 255;
+      bgB = pixel[2] / 255;
+    } catch {
+      // Fallback putih bersih jika sampling piksel gagal di WebKit
+    }
 
     const { fontFamily, isBold, isItalic } = detectFontMetadata(
       item.fontName || '',
@@ -154,9 +207,9 @@ export async function renderPageAndExtractText(
       isBold,
       isItalic,
       backgroundColor: {
-        r: pixel[0] / 255,
-        g: pixel[1] / 255,
-        b: pixel[2] / 255,
+        r: bgR,
+        g: bgG,
+        b: bgB,
       },
       textColor: defaultColor,
       isEdited: false,

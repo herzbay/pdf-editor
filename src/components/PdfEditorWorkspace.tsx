@@ -2821,7 +2821,14 @@ export default function PdfEditorWorkspace({
           )}
 
           {/* Layer 1: Canvas PDF.js */}
-          <canvas ref={canvasRef} className="block" />
+          <canvas
+            ref={canvasRef}
+            style={{
+              width: activeViewport ? `${activeViewport.width}px` : undefined,
+              height: activeViewport ? `${activeViewport.height}px` : undefined,
+            }}
+            className="block bg-white shadow-md"
+          />
 
           {/* Layer 2: Overlay Kotak Teks Interaktif */}
           <div className="absolute inset-0">
