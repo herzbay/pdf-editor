@@ -2417,11 +2417,12 @@ export default function PdfEditorWorkspace({
         </div>
       </header>
 
-      {/* BARIS 2 (KHUSUS MOBILE): Halaman + Zoom In/Out + Fit + Rotate + Undo/Redo + Save */}
-      <div className="md:hidden bg-white border-b border-slate-200 px-1.5 py-1 flex items-center justify-between gap-1 z-25">
-        {/* Kiri: Navigasi Halaman + Zoom In/Out Ramping + Fit & Rotate */}
-        <div className="flex items-center gap-0.5 min-w-0">
-          <div className="flex items-center bg-slate-50 border border-slate-200 px-0.5 py-0.5 rounded-md shrink-0">
+      {/* BARIS 2 (KHUSUS MOBILE): Halaman + Zoom In/Out + Fit + Rotate + Undo/Redo + Reset + Save (Tinggi Seragam h-7) */}
+      <div className="md:hidden bg-white border-b border-slate-200 px-1.5 py-1.5 flex items-center justify-between gap-1 overflow-x-auto z-25">
+        {/* Kiri: Navigasi Halaman + Zoom + Fit + Rotate */}
+        <div className="flex items-center gap-1 shrink-0">
+          {/* Card Halaman */}
+          <div className="h-7 flex items-center bg-slate-50 border border-slate-200 px-0.5 rounded-md shrink-0">
             <button
               type="button"
               disabled={currentPage <= 1}
@@ -2432,7 +2433,7 @@ export default function PdfEditorWorkspace({
                 setActiveStampId(null);
                 setCurrentPage((p) => p - 1);
               }}
-              className="p-0.5 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-40 transition cursor-pointer"
+              className="h-5 w-5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-40 transition cursor-pointer"
               title="Halaman Sebelumnya"
             >
               <ChevronLeft className="w-3 h-3" />
@@ -2452,7 +2453,7 @@ export default function PdfEditorWorkspace({
                 }}
                 onBlur={handlePageJumpSubmit}
                 aria-label="Nomor Halaman Mobile"
-                className="w-5 text-center bg-white border border-slate-300 focus:border-red-700 focus:outline-none rounded py-0.5 text-[10px] font-bold text-slate-900"
+                className="w-5 h-4.5 text-center bg-white border border-slate-300 focus:border-red-700 focus:outline-none rounded text-[10px] font-bold text-slate-900 leading-none"
               />
               <span className="text-slate-500">/{numPages || 1}</span>
             </div>
@@ -2467,22 +2468,22 @@ export default function PdfEditorWorkspace({
                 setActiveStampId(null);
                 setCurrentPage((p) => p + 1);
               }}
-              className="p-0.5 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-40 transition cursor-pointer"
+              className="h-5 w-5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-40 transition cursor-pointer"
               title="Halaman Berikutnya"
             >
               <ChevronRight className="w-3 h-3" />
             </button>
           </div>
 
-          {/* Kontrol Zoom In & Zoom Out Ramping (Kaca Pembesar) */}
-          <div className="flex items-center bg-slate-50 border border-slate-200 px-0.5 py-0.5 rounded-md shrink-0">
+          {/* Card Zoom In & Zoom Out */}
+          <div className="h-7 flex items-center bg-slate-50 border border-slate-200 px-0.5 rounded-md shrink-0">
             <button
               type="button"
               onClick={() =>
                 setScale((s) => Math.max(0.4, Number((s - 0.15).toFixed(2))))
               }
               disabled={scale <= 0.4}
-              className="p-0.5 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
+              className="h-5 w-5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
               title="Perkecil"
             >
               <ZoomOut className="w-3 h-3" />
@@ -2492,7 +2493,7 @@ export default function PdfEditorWorkspace({
               type="button"
               onClick={() => setScale(1.0)}
               title="Reset Zoom 100%"
-              className="text-[10px] font-semibold px-0.5 text-slate-700 hover:text-red-700 tabular-nums cursor-pointer"
+              className="h-5 flex items-center text-[10px] font-semibold px-0.5 text-slate-700 hover:text-red-700 tabular-nums cursor-pointer"
             >
               {Math.round(scale * 100)}%
             </button>
@@ -2503,42 +2504,45 @@ export default function PdfEditorWorkspace({
                 setScale((s) => Math.min(3, Number((s + 0.15).toFixed(2))))
               }
               disabled={scale >= 3}
-              className="p-0.5 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
+              className="h-5 w-5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
               title="Perbesar"
             >
               <ZoomIn className="w-3 h-3" />
             </button>
           </div>
 
+          {/* Button Fit */}
           <button
             type="button"
             onClick={handleFitToPage}
-            className="flex items-center gap-0.5 px-1 py-1 bg-slate-50 hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-200 rounded-md text-[10px] font-semibold transition cursor-pointer shrink-0"
+            className="h-7 flex items-center justify-center gap-0.5 px-1.5 bg-slate-50 hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-200 rounded-md text-[10px] font-semibold transition cursor-pointer shrink-0"
             title="Sesuaikan Ukuran dengan Layar"
           >
             <Maximize2 className="w-3 h-3 shrink-0" />
-            <span className="hidden min-[380px]:inline">Fit</span>
+            <span>Fit</span>
           </button>
 
+          {/* Button Rotate dengan Teks */}
           <button
             type="button"
             onClick={handleRotatePage}
-            className="flex items-center gap-0.5 px-1 py-1 bg-slate-50 hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-200 rounded-md text-[10px] font-semibold transition cursor-pointer shrink-0"
+            className="h-7 flex items-center justify-center gap-0.5 px-1.5 bg-slate-50 hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-200 rounded-md text-[10px] font-semibold transition cursor-pointer shrink-0"
             title="Putar Halaman 90°"
           >
             <RotateCw className="w-3 h-3 shrink-0" />
-            <span className="hidden min-[420px]:inline">Rotate</span>
+            <span>Rotate</span>
           </button>
         </div>
 
-        {/* Kanan: Undo, Redo & Save Ringkas */}
-        <div className="flex items-center gap-0.5 shrink-0">
-          <div className="flex items-center bg-slate-50 border border-slate-200 p-0.5 rounded-md">
+        {/* Kanan: Undo, Redo, Reset & Save */}
+        <div className="flex items-center gap-1 shrink-0">
+          {/* Card Undo & Redo */}
+          <div className="h-7 flex items-center bg-slate-50 border border-slate-200 px-0.5 rounded-md shrink-0">
             <button
               type="button"
               onClick={handleUndo}
               disabled={pastHistory.length === 0}
-              className="p-0.5 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
+              className="h-5 w-5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
               title="Undo"
             >
               <Undo2 className="w-3 h-3" />
@@ -2547,19 +2551,32 @@ export default function PdfEditorWorkspace({
               type="button"
               onClick={handleRedo}
               disabled={futureHistory.length === 0}
-              className="p-0.5 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
+              className="h-5 w-5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
               title="Redo"
             >
               <Redo2 className="w-3 h-3" />
             </button>
           </div>
 
-          <div ref={mobileSaveMenuRef} className="relative">
+          {/* Button Reset */}
+          <button
+            type="button"
+            onClick={handleResetAll}
+            disabled={totalChangesCount === 0}
+            className="h-7 flex items-center justify-center gap-0.5 px-1.5 bg-slate-50 hover:bg-red-50 text-slate-700 hover:text-red-700 disabled:opacity-35 border border-slate-200 rounded-md text-[10px] font-semibold transition cursor-pointer shrink-0"
+            title="Reset seluruh perubahan"
+          >
+            <RotateCcw className="w-3 h-3 shrink-0" />
+            <span>Reset</span>
+          </button>
+
+          {/* Button Save */}
+          <div ref={mobileSaveMenuRef} className="relative shrink-0">
             <button
               type="button"
               onClick={() => setIsSaveMenuOpen((prev) => !prev)}
               disabled={isExporting}
-              className="flex items-center gap-1 px-1.5 py-1 bg-red-700 hover:bg-red-800 text-white border border-red-700 text-[10px] font-bold rounded-md disabled:opacity-50 transition cursor-pointer"
+              className="h-7 flex items-center justify-center gap-1 px-2 bg-red-700 hover:bg-red-800 text-white border border-red-700 text-[10px] font-bold rounded-md disabled:opacity-50 transition cursor-pointer"
             >
               {isExporting ? (
                 <Loader2 className="w-3 h-3 animate-spin" />
