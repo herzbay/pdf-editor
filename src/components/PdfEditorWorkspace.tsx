@@ -287,6 +287,10 @@ function cloneStampsMap(
   return cloned;
 }
 
+function getTouchDistance(t1: React.Touch, t2: React.Touch): number {
+  return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+}
+
 export default function PdfEditorWorkspace({
   file,
   onResetFile,
@@ -304,8 +308,22 @@ export default function PdfEditorWorkspace({
   const [originalBuffer, setOriginalBuffer] = useState<ArrayBuffer | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageInput, setPageInput] = useState<string>('1');
-  // Default zoom 100% (scale = 1.0), penambahan/pengurangan 25% (0.25)
-  const [scale, setScale] = useState<number>(1.0);
+
+  // Default zoom: 50% (0.5) pada mobile (< 768px), 100% (1.0) pada desktop
+  const [scale, setScale] = useState<number>(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      return 0.5;
+    }
+    return 1.0;
+  });
+
+  // State Pinch-to-Zoom 2 jari di layar sentuh
+  const pinchStateRef = useRef<{
+    initialDistance: number;
+    initialScale: number;
+    latestScale: number;
+  } | null>(null);
+  const [pinchPreviewRatio, setPinchPreviewRatio] = useState<number>(1);
 
   const [pageRotations, setPageRotations] = useState<Record<number, number>>({});
   const [pagesOverlays, setPagesOverlays] = useState<Record<number, TextItemOverlay[]>>({});
@@ -401,7 +419,8 @@ export default function PdfEditorWorkspace({
   const [isRendering, setIsRendering] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [isSaveMenuOpen, setIsSaveMenuOpen] = useState<boolean>(false);
-  const saveMenuRef = useRef<HTMLDivElement | null>(null);
+  const desktopSaveMenuRef = useRef<HTMLDivElement | null>(null);
+  const mobileSaveMenuRef = useRef<HTMLDivElement | null>(null);
   const renderChainRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
@@ -411,7 +430,10 @@ export default function PdfEditorWorkspace({
   useEffect(() => {
     if (!isSaveMenuOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
-      if (saveMenuRef.current && !saveMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const insideDesktop = desktopSaveMenuRef.current?.contains(target);
+      const insideMobile = mobileSaveMenuRef.current?.contains(target);
+      if (!insideDesktop && !insideMobile) {
         setIsSaveMenuOpen(false);
       }
     };
@@ -431,6 +453,9 @@ export default function PdfEditorWorkspace({
         setOriginalBuffer(bufferForPdfLib);
         setPdfDoc(doc);
         setCurrentPage(1);
+        setScale(
+          typeof window !== 'undefined' && window.innerWidth < 768 ? 0.5 : 1.0
+        );
         setPastHistory([]);
         setFutureHistory([]);
         setPageRotations({});
@@ -569,7 +594,6 @@ export default function PdfEditorWorkspace({
       }
     };
 
-    // Antrekan render berikutnya agar tidak pernah menabrak canvas yang sedang merender
     renderChainRef.current = renderChainRef.current
       .catch(() => {})
       .then(runRender);
@@ -578,6 +602,48 @@ export default function PdfEditorWorkspace({
       isCancelled = true;
     };
   }, [pdfDoc, currentPage, pageIndex, scale, currentRotation]);
+
+  // --- GESTUR PINCH-TO-ZOOM DUA JARI (MOBILE / TOUCHSCREEN) ---
+  const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    if (e.touches.length === 2) {
+      const dist = getTouchDistance(e.touches[0], e.touches[1]);
+      if (dist > 0) {
+        pinchStateRef.current = {
+          initialDistance: dist,
+          initialScale: scale,
+          latestScale: scale,
+        };
+        setPinchPreviewRatio(1);
+      }
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLElement>) => {
+    if (e.touches.length === 2 && pinchStateRef.current) {
+      const dist = getTouchDistance(e.touches[0], e.touches[1]);
+      if (dist <= 0) return;
+
+      const rawRatio = dist / pinchStateRef.current.initialDistance;
+      const nextScale = Math.min(
+        3.0,
+        Math.max(0.4, Number((pinchStateRef.current.initialScale * rawRatio).toFixed(2)))
+      );
+
+      pinchStateRef.current.latestScale = nextScale;
+      setPinchPreviewRatio(nextScale / pinchStateRef.current.initialScale);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (pinchStateRef.current) {
+      const finalScale = pinchStateRef.current.latestScale;
+      pinchStateRef.current = null;
+      setPinchPreviewRatio(1);
+      if (Math.abs(finalScale - scale) >= 0.03) {
+        setScale(finalScale);
+      }
+    }
+  };
 
   const pushHistory = useCallback(() => {
     setPastHistory((prev) => [
@@ -1424,12 +1490,12 @@ export default function PdfEditorWorkspace({
     const totalRotation = (page.rotate + currentRotation) % 360;
     const unscaledViewport = page.getViewport({ scale: 1, rotation: totalRotation });
 
-    const containerWidth = mainContainerRef.current.clientWidth - 48;
-    const containerHeight = mainContainerRef.current.clientHeight - 48;
+    const containerWidth = mainContainerRef.current.clientWidth - 32;
+    const containerHeight = mainContainerRef.current.clientHeight - 32;
 
     const scaleX = containerWidth / unscaledViewport.width;
     const scaleY = containerHeight / unscaledViewport.height;
-    const optimalScale = Math.max(0.5, Math.min(scaleX, scaleY, 2.5));
+    const optimalScale = Math.max(0.4, Math.min(scaleX, scaleY, 2.5));
 
     setScale(Number(optimalScale.toFixed(2)));
   };
@@ -1936,6 +2002,47 @@ export default function PdfEditorWorkspace({
     );
   };
 
+  const renderSaveDropdownMenu = () => (
+    <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-slate-200 p-1.5 z-50 text-slate-900">
+      <div className="px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+        Pilih Kualitas & Ukuran File
+      </div>
+
+      <button
+        type="button"
+        onClick={() => handleSavePdf('compressed')}
+        className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-red-50 transition flex flex-col gap-0.5 cursor-pointer group"
+      >
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold text-slate-800 group-hover:text-red-700">
+            Ukuran Kecil (Kompresi)
+          </span>
+          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+            Rekomendasi
+          </span>
+        </div>
+        <p className="text-[11px] text-slate-500 leading-snug">
+          Resolusi gambar dioptimalkan agar file ringan.
+        </p>
+      </button>
+
+      <div className="my-1 h-[1px] bg-slate-100" />
+
+      <button
+        type="button"
+        onClick={() => handleSavePdf('high')}
+        className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-red-50 transition flex flex-col gap-0.5 cursor-pointer group"
+      >
+        <span className="text-xs font-bold text-slate-800 group-hover:text-red-700">
+          Kualitas Tinggi (HD)
+        </span>
+        <p className="text-[11px] text-slate-500 leading-snug">
+          Mempertahankan resolusi asli tanpa kompresi, cocok untuk cetak (print).
+        </p>
+      </button>
+    </div>
+  );
+
   const isOverlayPointerBlocked = isDrawMode || isShapeMode;
   const hasSecondaryControls =
     isShapeMode ||
@@ -1944,6 +2051,143 @@ export default function PdfEditorWorkspace({
     Boolean(activeShape) ||
     Boolean(activeImage) ||
     Boolean(activeItem && activeStyle);
+
+  const annotationTools = [
+    {
+      id: 'text',
+      label: isAddTextMode ? 'Batal' : 'Text',
+      icon: Type,
+      isActive: isAddTextMode,
+      title: 'Klik lalu ketuk di mana saja pada dokumen untuk menambah teks baru',
+      onClick: () => {
+        setIsAddTextMode((prev) => !prev);
+        setIsDrawMode(false);
+        setIsShapeMode(false);
+        setActiveItemId(null);
+        setActiveImageId(null);
+        setActiveShapeId(null);
+        setActiveStampId(null);
+      },
+    },
+    {
+      id: 'draw',
+      label: isDrawMode ? 'Selesai' : 'Draw',
+      icon: PenTool,
+      isActive: isDrawMode,
+      title: 'Aktifkan mode coret-coret atau stabilo highlight revisi',
+      onClick: () => {
+        setIsDrawMode((prev) => !prev);
+        setIsAddTextMode(false);
+        setIsShapeMode(false);
+        setActiveItemId(null);
+        setActiveImageId(null);
+        setActiveShapeId(null);
+        setActiveStampId(null);
+      },
+    },
+    {
+      id: 'shapes',
+      label: isShapeMode ? 'Selesai' : 'Shapes',
+      icon: Shapes,
+      isActive: isShapeMode,
+      title: 'Tambahkan Kotak, Lingkaran, Panah, Centang Formulir, atau Whiteout Penutup',
+      onClick: () => {
+        setIsShapeMode((prev) => !prev);
+        setIsAddTextMode(false);
+        setIsDrawMode(false);
+        setActiveItemId(null);
+        setActiveImageId(null);
+        setActiveShapeId(null);
+        setActiveStampId(null);
+      },
+    },
+  ];
+
+  const insertTools = [
+    {
+      id: 'image',
+      label: 'Image',
+      icon: ImagePlus,
+      isActive: false,
+      title: 'Sisipkan gambar (PNG/JPG/WebP)',
+      onClick: () => {
+        setIsAddTextMode(false);
+        setIsDrawMode(false);
+        setIsShapeMode(false);
+        setActiveItemId(null);
+        setActiveShapeId(null);
+        setActiveStampId(null);
+        imageInputRef.current?.click();
+      },
+    },
+    {
+      id: 'signature',
+      label: 'Signature',
+      icon: Signature,
+      isActive: false,
+      title: 'Buat atau tempel tanda tangan digital',
+      onClick: () => {
+        setIsAddTextMode(false);
+        setIsDrawMode(false);
+        setIsShapeMode(false);
+        setActiveItemId(null);
+        setActiveShapeId(null);
+        setActiveStampId(null);
+        setIsSignatureModalOpen(true);
+      },
+    },
+    {
+      id: 'stamp',
+      label: 'Stamp',
+      icon: Stamp,
+      isActive: false,
+      title: 'Tambahkan Watermark Teks atau Stempel Dokumen',
+      onClick: () => {
+        setIsAddTextMode(false);
+        setIsDrawMode(false);
+        setIsShapeMode(false);
+        setActiveItemId(null);
+        setActiveImageId(null);
+        setActiveShapeId(null);
+        setIsStampModalOpen(true);
+      },
+    },
+  ];
+
+  const renderToolButton = (tool: {
+    id: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    isActive: boolean;
+    title: string;
+    onClick: () => void;
+  }) => {
+    const IconComp = tool.icon;
+    return (
+      <button
+        key={tool.id}
+        type="button"
+        onClick={tool.onClick}
+        title={tool.title}
+        className={`group flex items-center justify-center gap-1 sm:gap-2 px-2 sm:px-3 py-1 sm:py-1.5 rounded-md sm:rounded-lg text-[11px] sm:text-xs font-semibold border transition-all duration-150 cursor-pointer ${
+          tool.isActive
+            ? 'bg-red-700 text-white border-red-700 shadow-xs'
+            : 'bg-slate-50/90 sm:bg-white text-slate-700 border-slate-200/90 hover:border-red-300 hover:bg-red-50/60 hover:text-red-700 sm:shadow-2xs'
+        }`}
+      >
+        <span
+          className={`flex items-center justify-center rounded sm:p-1 transition-colors ${
+            tool.isActive
+              ? 'sm:bg-white/15 text-white'
+              : 'sm:bg-slate-100 text-slate-600 group-hover:sm:bg-red-100/70 group-hover:text-red-700'
+          }`}
+        >
+          <IconComp className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+        </span>
+        <span>{tool.label}</span>
+      </button>
+    );
+  };
 
   return (
     <div className="flex flex-col h-screen bg-slate-100">
@@ -1956,180 +2200,184 @@ export default function PdfEditorWorkspace({
         className="hidden"
       />
 
-      {/* Top Navbar */}
-      <header className="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shadow-2xs z-30">
-        {/* Kiri: Logo logoEditinPDF + Nama Aplikasi + Ganti File + Nama File */}
-        <div className="flex items-center gap-2 min-w-0">
+      {/* BARIS 1: TOP NAVBAR MERAH TUA */}
+      <header className="bg-red-800 text-white border-b border-red-900/80 px-3 sm:px-5 h-13 flex items-center justify-between gap-2.5 z-30">
+        {/* Kiri: Logo + Nama Aplikasi + Ganti File + Nama File PDF (Truncate otomatis di sisa ruang) */}
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="flex items-center gap-1.5 shrink-0">
-            <img
-              src="/logoEditinPDF.png"
-              alt="Logo editinPDF"
-              width={28}
-              height={28}
-              className="w-7 h-7 rounded-lg object-contain"
-            />
-            <span className="text-sm font-extrabold tracking-tight text-slate-900 hidden sm:inline">
-              editin<span className="text-red-700">PDF</span>
+            <div className="w-7 h-7 rounded-md bg-white p-0.5 flex items-center justify-center shrink-0">
+              <img
+                src="/logoEditinPDF.png"
+                alt="Logo editinPDF"
+                width={26}
+                height={26}
+                className="w-full h-full object-contain"
+              />
+            </div>
+            <span className="text-sm font-bold tracking-tight text-white">
+              editin<span className="text-red-200">PDF</span>
             </span>
           </div>
 
-          <div className="h-4 w-[1px] bg-slate-200" />
+          <div className="h-4 w-[1px] bg-red-600/70 shrink-0" />
 
           <button
             type="button"
             onClick={onResetFile}
-            className="flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-red-700 px-2 py-1 rounded-lg hover:bg-red-50 transition cursor-pointer shrink-0"
+            className="flex items-center gap-1 text-xs font-medium text-white/95 hover:text-white bg-red-900/60 hover:bg-red-900 border border-red-600/70 px-2 py-1 rounded-md transition cursor-pointer shrink-0"
           >
-            <FilePlus2 className="w-3.5 h-3.5" />
+            <FilePlus2 className="w-3.5 h-3.5 text-red-200" />
             <span>Ganti File</span>
           </button>
 
-          <span className="hidden md:inline-block text-xs font-medium text-slate-500 truncate max-w-[150px]">
+          <span
+            title={file.name}
+            className="text-xs text-red-100/90 truncate min-w-0 flex-1 md:max-w-[230px]"
+          >
             {file.name}
           </span>
 
           {totalChangesCount > 0 && (
-            <span className="hidden sm:inline-block text-[11px] bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 rounded-full font-bold">
-              {totalChangesCount} diubah
+            <span className="hidden xl:inline-flex items-center text-[11px] bg-red-950/50 text-red-100 border border-red-600/60 px-2 py-0.5 rounded-md font-medium shrink-0">
+              {totalChangesCount} perubahan
             </span>
           )}
         </div>
 
-        {/* Tengah: Kontrol Navigasi Halaman, Zoom (Default 100%, ±25%), Fit & Rotate */}
-        <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 p-1 rounded-lg">
-          <button
-            type="button"
-            disabled={currentPage <= 1}
-            onClick={() => {
-              setActiveItemId(null);
-              setActiveImageId(null);
-              setActiveShapeId(null);
-              setActiveStampId(null);
-              setCurrentPage((p) => p - 1);
-            }}
-            className="p-1 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-40 transition cursor-pointer"
-            title="Halaman Sebelumnya"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-
-          <div className="flex items-center gap-1 px-1 text-xs font-semibold text-slate-700">
-            <span className="hidden sm:inline">Hal</span>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={pageInput}
-              onChange={(e) => setPageInput(e.target.value.replace(/[^0-9]/g, ''))}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.currentTarget.blur();
-                  handlePageJumpSubmit();
-                }
+        {/* Tengah (Desktop Only): Navigasi Halaman, Zoom, Fit & Rotate */}
+        <div className="hidden md:flex items-center gap-1.5 text-xs shrink-0">
+          <div className="flex items-center bg-red-900/55 border border-red-700/80 rounded-lg p-0.5">
+            <button
+              type="button"
+              disabled={currentPage <= 1}
+              onClick={() => {
+                setActiveItemId(null);
+                setActiveImageId(null);
+                setActiveShapeId(null);
+                setActiveStampId(null);
+                setCurrentPage((p) => p - 1);
               }}
-              onBlur={handlePageJumpSubmit}
-              aria-label="Nomor Halaman"
-              className="w-9 text-center bg-white border border-slate-300 focus:border-red-700 focus:outline-none rounded py-0.5 text-xs font-bold text-slate-900"
-            />
-            <span>/ {numPages || 1}</span>
+              className="p-1 rounded-md text-red-100 hover:text-white hover:bg-red-800 disabled:opacity-35 transition cursor-pointer"
+              title="Halaman Sebelumnya"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-1 px-1.5 font-medium text-red-100">
+              <span>Hal</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={pageInput}
+                onChange={(e) => setPageInput(e.target.value.replace(/[^0-9]/g, ''))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.currentTarget.blur();
+                    handlePageJumpSubmit();
+                  }
+                }}
+                onBlur={handlePageJumpSubmit}
+                aria-label="Nomor Halaman"
+                className="w-8 text-center bg-white/95 border border-transparent focus:border-red-300 focus:outline-none rounded py-0.5 text-xs font-bold text-slate-900"
+              />
+              <span className="text-red-200">/ {numPages || 1}</span>
+            </div>
+
+            <button
+              type="button"
+              disabled={currentPage >= numPages}
+              onClick={() => {
+                setActiveItemId(null);
+                setActiveImageId(null);
+                setActiveShapeId(null);
+                setActiveStampId(null);
+                setCurrentPage((p) => p + 1);
+              }}
+              className="p-1 rounded-md text-red-100 hover:text-white hover:bg-red-800 disabled:opacity-35 transition cursor-pointer"
+              title="Halaman Berikutnya"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
 
-          <button
-            type="button"
-            disabled={currentPage >= numPages}
-            onClick={() => {
-              setActiveItemId(null);
-              setActiveImageId(null);
-              setActiveShapeId(null);
-              setActiveStampId(null);
-              setCurrentPage((p) => p + 1);
-            }}
-            className="p-1 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-40 transition cursor-pointer"
-            title="Halaman Berikutnya"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
+          <div className="flex items-center bg-red-900/55 border border-red-700/80 rounded-lg p-0.5">
+            <button
+              type="button"
+              onClick={() =>
+                setScale((s) => Math.max(0.5, Number((s - 0.25).toFixed(2))))
+              }
+              disabled={scale <= 0.5}
+              className="p-1 rounded-md text-red-100 hover:text-white hover:bg-red-800 disabled:opacity-35 transition cursor-pointer"
+              title="Perkecil (-25%)"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
 
-          <div className="h-4 w-[1px] bg-slate-300 mx-0.5" />
+            <button
+              type="button"
+              onClick={() => setScale(1.0)}
+              title="Reset Zoom ke 100%"
+              className="font-semibold px-1.5 text-white hover:text-red-200 min-w-[44px] text-center tabular-nums cursor-pointer"
+            >
+              {Math.round(scale * 100)}%
+            </button>
 
-          {/* Zoom Out (-25%) */}
-          <button
-            type="button"
-            onClick={() =>
-              setScale((s) => Math.max(0.5, Number((s - 0.25).toFixed(2))))
-            }
-            disabled={scale <= 0.5}
-            className="p-1 rounded bg-white border border-slate-200 text-slate-800 hover:bg-red-50 hover:text-red-700 hover:border-red-200 disabled:opacity-40 transition cursor-pointer"
-            title="Perkecil (-25%)"
-          >
-            <ZoomOut className="w-4 h-4 stroke-[2.2]" />
-          </button>
+            <button
+              type="button"
+              onClick={() =>
+                setScale((s) => Math.min(3, Number((s + 0.25).toFixed(2))))
+              }
+              disabled={scale >= 3}
+              className="p-1 rounded-md text-red-100 hover:text-white hover:bg-red-800 disabled:opacity-35 transition cursor-pointer"
+              title="Perbesar (+25%)"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
-          {/* Persentase Zoom (Klik untuk reset ke 100%) */}
-          <button
-            type="button"
-            onClick={() => setScale(1.0)}
-            title="Reset Zoom ke 100%"
-            className="text-xs font-extrabold px-1.5 text-slate-800 hover:text-red-700 min-w-[44px] text-center tabular-nums cursor-pointer"
-          >
-            {Math.round(scale * 100)}%
-          </button>
+          <div className="flex items-center bg-red-900/55 border border-red-700/80 rounded-lg p-0.5">
+            <button
+              type="button"
+              onClick={handleFitToPage}
+              className="flex items-center gap-1 px-2 py-1 rounded-md font-medium text-red-100 hover:text-white hover:bg-red-800 transition cursor-pointer"
+              title="Sesuaikan Ukuran dengan Layar (Fit to Page)"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span>Fit</span>
+            </button>
 
-          {/* Zoom In (+25%) */}
-          <button
-            type="button"
-            onClick={() =>
-              setScale((s) => Math.min(3, Number((s + 0.25).toFixed(2))))
-            }
-            disabled={scale >= 3}
-            className="p-1 rounded bg-white border border-slate-200 text-slate-800 hover:bg-red-50 hover:text-red-700 hover:border-red-200 disabled:opacity-40 transition cursor-pointer"
-            title="Perbesar (+25%)"
-          >
-            <ZoomIn className="w-4 h-4 stroke-[2.2]" />
-          </button>
-
-          <div className="h-4 w-[1px] bg-slate-300 mx-0.5 hidden sm:block" />
-
-          <button
-            type="button"
-            onClick={handleFitToPage}
-            className="hidden sm:flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold text-slate-700 hover:bg-white hover:text-red-700 transition cursor-pointer"
-            title="Sesuaikan Ukuran dengan Layar (Fit to Page)"
-          >
-            <Maximize2 className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Fit</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleRotatePage}
-            className="flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold text-slate-700 hover:bg-white hover:text-red-700 transition cursor-pointer"
-            title="Putar Halaman 90° Searah Jarum Jam"
-          >
-            <RotateCw className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Rotate</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleRotatePage}
+              className="flex items-center gap-1 px-2 py-1 rounded-md font-medium text-red-100 hover:text-white hover:bg-red-800 transition cursor-pointer"
+              title="Putar Halaman 90° Searah Jarum Jam"
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+              <span>Rotate</span>
+            </button>
+          </div>
         </div>
 
-        {/* Kanan: Undo, Redo, Reset & Save PDF */}
-        <div className="flex items-center gap-1.5">
-          <div className="flex items-center bg-slate-50 border border-slate-200 p-0.5 rounded-lg">
+        {/* Kanan (Desktop Only): Undo, Redo, Reset & Save PDF */}
+        <div className="hidden md:flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center bg-red-900/55 border border-red-700/80 p-0.5 rounded-lg">
             <button
               type="button"
               onClick={handleUndo}
               disabled={pastHistory.length === 0}
-              className="p-1.5 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
+              className="p-1 rounded-md text-red-100 hover:text-white hover:bg-red-800 disabled:opacity-35 transition cursor-pointer"
               title="Undo (Batalkan perubahan terakhir)"
             >
-              <Undo2 className="w-4 h-4" />
+              <Undo2 className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={handleRedo}
               disabled={futureHistory.length === 0}
-              className="p-1.5 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
+              className="p-1 rounded-md text-red-100 hover:text-white hover:bg-red-800 disabled:opacity-35 transition cursor-pointer"
               title="Redo (Kembalikan perubahan yang dibatalkan)"
             >
-              <Redo2 className="w-4 h-4" />
+              <Redo2 className="w-3.5 h-3.5" />
             </button>
           </div>
 
@@ -2137,220 +2385,177 @@ export default function PdfEditorWorkspace({
             type="button"
             onClick={handleResetAll}
             disabled={totalChangesCount === 0}
-            className="flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:text-red-700 hover:bg-red-50 disabled:opacity-40 rounded-lg transition cursor-pointer"
+            className="flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-red-100 hover:text-white hover:bg-red-900/70 disabled:opacity-35 rounded-lg transition cursor-pointer"
             title="Reset seluruh perubahan ke dokumen asli"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Reset</span>
+            <span className="hidden lg:inline">Reset</span>
           </button>
 
-          <div ref={saveMenuRef} className="relative">
+          <div ref={desktopSaveMenuRef} className="relative">
             <button
               type="button"
               onClick={() => setIsSaveMenuOpen((prev) => !prev)}
               disabled={isExporting}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-red-700 hover:bg-red-800 text-white text-xs font-bold rounded-lg shadow-xs disabled:opacity-50 transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-red-50 text-red-800 border border-white text-xs font-bold rounded-lg transition cursor-pointer disabled:opacity-50"
+            >
+              {isExporting ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-red-700" />
+              ) : (
+                <Save className="w-3.5 h-3.5 text-red-700" />
+              )}
+              <span>Save PDF</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-red-700 transition-transform ${
+                  isSaveMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {isSaveMenuOpen && !isExporting && renderSaveDropdownMenu()}
+          </div>
+        </div>
+      </header>
+
+      {/* BARIS 2 (KHUSUS MOBILE): Halaman + Fit + Rotate + Undo/Redo + Save */}
+      <div className="md:hidden bg-white border-b border-slate-200 px-2.5 py-1.5 flex items-center justify-between gap-1 z-25">
+        {/* Kiri: Navigasi Halaman + Fit & Rotate (dengan teks) */}
+        <div className="flex items-center gap-1 min-w-0">
+          <div className="flex items-center bg-slate-50 border border-slate-200 px-0.5 py-0.5 rounded-md shrink-0">
+            <button
+              type="button"
+              disabled={currentPage <= 1}
+              onClick={() => {
+                setActiveItemId(null);
+                setActiveImageId(null);
+                setActiveShapeId(null);
+                setActiveStampId(null);
+                setCurrentPage((p) => p - 1);
+              }}
+              className="p-0.5 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-40 transition cursor-pointer"
+              title="Halaman Sebelumnya"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+
+            <div className="flex items-center gap-0.5 px-0.5 text-[11px] font-semibold text-slate-700">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={pageInput}
+                onChange={(e) => setPageInput(e.target.value.replace(/[^0-9]/g, ''))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.currentTarget.blur();
+                    handlePageJumpSubmit();
+                  }
+                }}
+                onBlur={handlePageJumpSubmit}
+                aria-label="Nomor Halaman Mobile"
+                className="w-6 text-center bg-white border border-slate-300 focus:border-red-700 focus:outline-none rounded py-0.5 text-[11px] font-bold text-slate-900"
+              />
+              <span className="text-slate-500">/{numPages || 1}</span>
+            </div>
+
+            <button
+              type="button"
+              disabled={currentPage >= numPages}
+              onClick={() => {
+                setActiveItemId(null);
+                setActiveImageId(null);
+                setActiveShapeId(null);
+                setActiveStampId(null);
+                setCurrentPage((p) => p + 1);
+              }}
+              className="p-0.5 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-40 transition cursor-pointer"
+              title="Halaman Berikutnya"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleFitToPage}
+            className="flex items-center gap-1 px-1.5 py-1 bg-slate-50 hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-200 rounded-md text-[11px] font-semibold transition cursor-pointer shrink-0"
+            title="Sesuaikan Ukuran dengan Layar"
+          >
+            <Maximize2 className="w-3 h-3 shrink-0" />
+            <span>Fit</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRotatePage}
+            className="flex items-center gap-1 px-1.5 py-1 bg-slate-50 hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-200 rounded-md text-[11px] font-semibold transition cursor-pointer shrink-0"
+            title="Putar Halaman 90°"
+          >
+            <RotateCw className="w-3 h-3 shrink-0" />
+            <span>Rotate</span>
+          </button>
+        </div>
+
+        {/* Kanan: Undo, Redo & Save Ringkas */}
+        <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center bg-slate-50 border border-slate-200 p-0.5 rounded-md">
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={pastHistory.length === 0}
+              className="p-1 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
+              title="Undo"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleRedo}
+              disabled={futureHistory.length === 0}
+              className="p-1 rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
+              title="Redo"
+            >
+              <Redo2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div ref={mobileSaveMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setIsSaveMenuOpen((prev) => !prev)}
+              disabled={isExporting}
+              className="flex items-center gap-1 px-2 py-1 bg-red-700 hover:bg-red-800 text-white border border-red-700 text-[11px] font-bold rounded-md disabled:opacity-50 transition cursor-pointer"
             >
               {isExporting ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <Save className="w-3.5 h-3.5" />
               )}
-              <span>Save PDF</span>
-              <ChevronDown
-                className={`w-3.5 h-3.5 transition-transform ${
-                  isSaveMenuOpen ? 'rotate-180' : ''
-                }`}
-              />
+              <span>Save</span>
             </button>
 
-            {isSaveMenuOpen && !isExporting && (
-              <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-slate-200 p-1.5 z-50">
-                <div className="px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Pilih Kualitas & Ukuran File
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleSavePdf('compressed')}
-                  className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-red-50 transition flex flex-col gap-0.5 cursor-pointer group"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800 group-hover:text-red-700">
-                      Ukuran Kecil (Kompresi)
-                    </span>
-                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      Rekomendasi
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 leading-snug">
-                    Resolusi gambar dioptimalkan agar file ringan.
-                  </p>
-                </button>
-
-                <div className="my-1 h-[1px] bg-slate-100" />
-
-                <button
-                  type="button"
-                  onClick={() => handleSavePdf('high')}
-                  className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-red-50 transition flex flex-col gap-0.5 cursor-pointer group"
-                >
-                  <span className="text-xs font-bold text-slate-800 group-hover:text-red-700">
-                    Kualitas Tinggi (HD)
-                  </span>
-                  <p className="text-[11px] text-slate-500 leading-snug">
-                    Mempertahankan resolusi asli tanpa kompresi, cocok untuk cetak (print).
-                  </p>
-                </button>
-              </div>
-            )}
+            {isSaveMenuOpen && !isExporting && renderSaveDropdownMenu()}
           </div>
         </div>
-      </header>
+      </div>
 
-      {/* Secondary Toolbar: Panduan di Atas -> Tools -> Opsi Style di Bawah */}
+      {/* BARIS 3: TOOLBAR TOOLS (Grid 3x2 Ramping di Mobile, Pill Dock Ber-outline & Pemisah di Desktop) */}
       <div
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 flex flex-col items-center justify-center z-20"
+        className="bg-white border-b border-slate-200 px-2.5 sm:px-4 py-1.5 sm:py-2 flex flex-col items-center justify-center z-20"
       >
-        {/* Kalimat Panduan di Atas Deretan Tools */}
-        <p className="text-[11px] sm:text-xs font-medium text-slate-600 text-center mb-1.5">
-          {isAddTextMode
-            ? 'Ketuk di area mana pun pada halaman PDF untuk menyisipkan teks baru.'
-            : 'Ketuk teks untuk mengedit, atau gunakan tool yang tersedia'}
-        </p>
+        <div className="w-full max-w-sm sm:max-w-none sm:w-auto grid grid-cols-3 sm:inline-flex sm:flex-wrap items-center justify-center gap-1 sm:gap-2 sm:bg-slate-50/90 sm:px-2 sm:py-1.5 sm:rounded-xl sm:border sm:border-slate-200/90">
+          {annotationTools.map(renderToolButton)}
 
-        {/* Baris Tools: Text, Draw, Shapes, Image, Signature, Stamp */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5">
-          {/* Tool 1: Text */}
-          <button
-            type="button"
-            onClick={() => {
-              setIsAddTextMode((prev) => !prev);
-              setIsDrawMode(false);
-              setIsShapeMode(false);
-              setActiveItemId(null);
-              setActiveImageId(null);
-              setActiveShapeId(null);
-              setActiveStampId(null);
-            }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
-              isAddTextMode
-                ? 'bg-red-700 text-white border-red-700 shadow-2xs'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200'
-            }`}
-            title="Klik lalu ketuk di mana saja pada dokumen untuk menambah teks baru"
-          >
-            <Type className="w-3.5 h-3.5" />
-            <span>{isAddTextMode ? 'Batal' : 'Text'}</span>
-          </button>
+          <div
+            aria-hidden="true"
+            className="hidden sm:block h-5 w-[1px] bg-slate-200 mx-0.5"
+          />
 
-          {/* Tool 2: Draw */}
-          <button
-            type="button"
-            onClick={() => {
-              setIsDrawMode((prev) => !prev);
-              setIsAddTextMode(false);
-              setIsShapeMode(false);
-              setActiveItemId(null);
-              setActiveImageId(null);
-              setActiveShapeId(null);
-              setActiveStampId(null);
-            }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
-              isDrawMode
-                ? 'bg-red-700 text-white border-red-700 shadow-2xs'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200'
-            }`}
-            title="Aktifkan mode coret-coret atau stabilo highlight revisi"
-          >
-            <PenTool className="w-3.5 h-3.5" />
-            <span>{isDrawMode ? 'Selesai Draw' : 'Draw'}</span>
-          </button>
-
-          {/* Tool 3: Shapes */}
-          <button
-            type="button"
-            onClick={() => {
-              setIsShapeMode((prev) => !prev);
-              setIsAddTextMode(false);
-              setIsDrawMode(false);
-              setActiveItemId(null);
-              setActiveImageId(null);
-              setActiveShapeId(null);
-              setActiveStampId(null);
-            }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
-              isShapeMode
-                ? 'bg-red-700 text-white border-red-700 shadow-2xs'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200'
-            }`}
-            title="Tambahkan Kotak, Lingkaran, Panah, Centang Formulir, atau Whiteout Penutup"
-          >
-            <Shapes className="w-3.5 h-3.5" />
-            <span>{isShapeMode ? 'Selesai Shapes' : 'Shapes'}</span>
-          </button>
-
-          {/* Tool 4: Image */}
-          <button
-            type="button"
-            onClick={() => {
-              setIsAddTextMode(false);
-              setIsDrawMode(false);
-              setIsShapeMode(false);
-              setActiveItemId(null);
-              setActiveShapeId(null);
-              setActiveStampId(null);
-              imageInputRef.current?.click();
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
-            title="Sisipkan gambar (PNG/JPG/WebP)"
-          >
-            <ImagePlus className="w-3.5 h-3.5" />
-            <span>Image</span>
-          </button>
-
-          {/* Tool 5: Signature */}
-          <button
-            type="button"
-            onClick={() => {
-              setIsAddTextMode(false);
-              setIsDrawMode(false);
-              setIsShapeMode(false);
-              setActiveItemId(null);
-              setActiveShapeId(null);
-              setActiveStampId(null);
-              setIsSignatureModalOpen(true);
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
-            title="Buat atau tempel tanda tangan digital"
-          >
-            <Signature className="w-3.5 h-3.5" />
-            <span>Signature</span>
-          </button>
-
-          {/* Tool 6: Stamp */}
-          <button
-            type="button"
-            onClick={() => {
-              setIsAddTextMode(false);
-              setIsDrawMode(false);
-              setIsShapeMode(false);
-              setActiveItemId(null);
-              setActiveImageId(null);
-              setActiveShapeId(null);
-              setIsStampModalOpen(true);
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
-            title="Tambahkan Watermark Teks atau Stempel Dokumen"
-          >
-            <Stamp className="w-3.5 h-3.5" />
-            <span>Stamp</span>
-          </button>
+          {insertTools.map(renderToolButton)}
         </div>
 
-        {/* Sub-Toolbar Opsi Style / Warna / Pengaturan Aktif di Bawah Tools */}
+        {/* Sub-Toolbar Opsi Style / Warna / Pengaturan Aktif */}
         {hasSecondaryControls && (
           <div className="mt-2 pt-2 border-t border-slate-100 w-full flex flex-wrap items-center justify-center gap-2">
             {isShapeMode ? (
@@ -2790,10 +2995,32 @@ export default function PdfEditorWorkspace({
         )}
       </div>
 
-      {/* Workspace Canvas Area */}
+      {/* BARIS 4: TEKS PETUNJUK DI BAWAH TOOLS */}
+      <div className="bg-slate-100/95 border-b border-slate-200/80 px-3 py-1.5 flex items-center justify-center text-center">
+        <p className="text-[11px] sm:text-xs font-medium text-slate-600">
+          {isAddTextMode ? (
+            'Ketuk di area mana pun pada halaman PDF untuk menyisipkan teks baru.'
+          ) : isDrawMode ? (
+            'Sentuh atau seret pada halaman PDF untuk menggambar atau memberi stabilo.'
+          ) : isShapeMode ? (
+            'Tarik garis pada halaman PDF untuk membuat bentuk atau menutup teks dengan whiteout.'
+          ) : (
+            <>
+              <span>Ketuk teks untuk mengedit, atau gunakan tool yang tersedia</span>
+              <span className="md:hidden"> · Cubit 2 jari untuk zoom</span>
+            </>
+          )}
+        </p>
+      </div>
+
+      {/* Workspace Canvas Area (Mendukung Pinch-to-Zoom 2 Jari) */}
       <main
         ref={mainContainerRef}
-        className="flex-1 overflow-auto p-4 sm:p-8 flex justify-center items-start"
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+        className="flex-1 overflow-auto p-3 sm:p-8 flex justify-center items-start"
         onClick={() => {
           setActiveItemId(null);
           setActiveImageId(null);
@@ -2804,13 +3031,21 @@ export default function PdfEditorWorkspace({
       >
         <div
           ref={overlayContainerRef}
+          style={
+            pinchPreviewRatio !== 1
+              ? {
+                  transform: `scale(${pinchPreviewRatio})`,
+                  transformOrigin: 'top center',
+                }
+              : undefined
+          }
           onClick={(e) => {
             if (isAddTextMode) {
               e.stopPropagation();
               handleAddTextAtPosition(e.clientX, e.clientY);
             }
           }}
-          className={`relative shadow-xl bg-white inline-block ${
+          className={`relative shadow-xl bg-white inline-block transition-transform duration-75 ${
             isAddTextMode ? 'cursor-crosshair ring-2 ring-red-400' : ''
           }`}
         >
