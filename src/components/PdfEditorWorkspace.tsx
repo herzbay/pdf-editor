@@ -2417,10 +2417,10 @@ export default function PdfEditorWorkspace({
         </div>
       </header>
 
-      {/* BARIS 2 (KHUSUS MOBILE): Halaman + Zoom In/Out + Fit + Rotate + Undo/Redo + Reset + Save (Tinggi Seragam h-7) */}
-      <div className="md:hidden bg-white border-b border-slate-200 px-1.5 py-1.5 flex items-center justify-between gap-1 overflow-x-auto z-25">
-        {/* Kiri: Navigasi Halaman + Zoom + Fit + Rotate */}
-        <div className="flex items-center gap-1 shrink-0">
+      {/* BARIS 2 (KHUSUS MOBILE): Halaman + Zoom In/Out + Rotate + Undo/Redo + Reset + Save (Muat 1 layar tanpa scroll & tinggi seragam h-7) */}
+      <div className="md:hidden bg-white border-b border-slate-200 px-1.5 py-1.5 flex items-center justify-between gap-1 z-25">
+        {/* Kiri: Navigasi Halaman + Zoom + Rotate */}
+        <div className="flex items-center gap-1 min-w-0">
           {/* Card Halaman */}
           <div className="h-7 flex items-center bg-slate-50 border border-slate-200 px-0.5 rounded-md shrink-0">
             <button
@@ -2433,7 +2433,7 @@ export default function PdfEditorWorkspace({
                 setActiveStampId(null);
                 setCurrentPage((p) => p - 1);
               }}
-              className="h-5 w-5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-40 transition cursor-pointer"
+              className="h-5 w-4.5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-40 transition cursor-pointer"
               title="Halaman Sebelumnya"
             >
               <ChevronLeft className="w-3 h-3" />
@@ -2468,7 +2468,7 @@ export default function PdfEditorWorkspace({
                 setActiveStampId(null);
                 setCurrentPage((p) => p + 1);
               }}
-              className="h-5 w-5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-40 transition cursor-pointer"
+              className="h-5 w-4.5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-40 transition cursor-pointer"
               title="Halaman Berikutnya"
             >
               <ChevronRight className="w-3 h-3" />
@@ -2483,7 +2483,7 @@ export default function PdfEditorWorkspace({
                 setScale((s) => Math.max(0.4, Number((s - 0.15).toFixed(2))))
               }
               disabled={scale <= 0.4}
-              className="h-5 w-5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
+              className="h-5 w-4.5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
               title="Perkecil"
             >
               <ZoomOut className="w-3 h-3" />
@@ -2504,23 +2504,12 @@ export default function PdfEditorWorkspace({
                 setScale((s) => Math.min(3, Number((s + 0.15).toFixed(2))))
               }
               disabled={scale >= 3}
-              className="h-5 w-5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
+              className="h-5 w-4.5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
               title="Perbesar"
             >
               <ZoomIn className="w-3 h-3" />
             </button>
           </div>
-
-          {/* Button Fit */}
-          <button
-            type="button"
-            onClick={handleFitToPage}
-            className="h-7 flex items-center justify-center gap-0.5 px-1.5 bg-slate-50 hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-200 rounded-md text-[10px] font-semibold transition cursor-pointer shrink-0"
-            title="Sesuaikan Ukuran dengan Layar"
-          >
-            <Maximize2 className="w-3 h-3 shrink-0" />
-            <span>Fit</span>
-          </button>
 
           {/* Button Rotate dengan Teks */}
           <button
@@ -2542,7 +2531,7 @@ export default function PdfEditorWorkspace({
               type="button"
               onClick={handleUndo}
               disabled={pastHistory.length === 0}
-              className="h-5 w-5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
+              className="h-5 w-4.5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
               title="Undo"
             >
               <Undo2 className="w-3 h-3" />
@@ -2551,7 +2540,7 @@ export default function PdfEditorWorkspace({
               type="button"
               onClick={handleRedo}
               disabled={futureHistory.length === 0}
-              className="h-5 w-5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
+              className="h-5 w-4.5 flex items-center justify-center rounded text-slate-700 hover:bg-white hover:text-red-700 disabled:opacity-35 transition cursor-pointer"
               title="Redo"
             >
               <Redo2 className="w-3 h-3" />
